@@ -24,6 +24,8 @@
 
 待实施：增加轻量回归CI，复用现有Go测试、vet及独立发布单元测试；不持有发布凭据、不修改Release、不重编全部第三方库。完成标志是代码检查自动运行、失败可见且不触发发布；触发条件与平台范围在实施前确认。
 
+待实施：Microsoft 恢复 `onnxruntime@1.28.2` 官方 CPU 归档的公开下载后，核对各目标归档的来源、SHA-256、布局与消费兼容性，将其设为配方来源并重新验证产物。当前第三批每个平台固定一份维护者归档，原因见[来源决定](agent-notes/proposed/architecture/2026-10-28-batch-module-migration.md#onnx-runtime-1282-来源)。
+
 当前 33 个配方版本均有 adapter。编写步骤见[模块技能参考](../.agents/skills/add-third-party-module/references/adapter-baselines.md)，平台与消费范围见[配方与 macOS 验收](agent-notes/implemented/architecture/2026-11-06-module-recipe-contract-and-macos-validation.md#验证结果)及[导入适配记录](agent-notes/implemented/architecture/2026-11-04-package-adapter-standardization.md#验证结果)。
 
 ## 建议接入顺序
@@ -54,7 +56,7 @@
 | 首批常规迁移 | asio、clipper2、cpp-httplib、eigen、expected、gtest、libzmq、nativefiledialog-extended、portaudio、pybind11、sdl3、spdlog、taskflow、websocketpp、yaml-cpp、boost | 配方及导入适配已迁入；历史安装与打包证据见[分批迁移记录](agent-notes/proposed/architecture/2026-10-28-batch-module-migration.md#首批验证结果)。 |
 | 第二批迁移 | oneTBB、imgui、pcl | 配方及导入适配已迁入；历史整批构建安装证据见[第二批验证结果](agent-notes/proposed/architecture/2026-10-28-batch-module-migration.md#第二批验证结果)。 |
 | 新增 ViSP | visp 3.7.0 | Config、Darwin 适配及消费搬迁已验，见[专项结果](agent-notes/implemented/architecture/2026-11-06-module-recipe-contract-and-macos-validation.md#visp-专项验收)。 |
-| 暂停迁入 | sherpa-onnx | 版本管理完成后再恢复，使 PCL 与 sherpa 的独立项目分别选择 Eigen 3.4.0 与 5.0.1，不全局升级；已确认基线与未完成状态见[迁移记录](agent-notes/proposed/architecture/2026-10-28-batch-module-migration.md#第三批暂停状态)。 |
+| 第三批迁移 | `onnxruntime@1.28.2`、`sherpa-onnx@2.0.3` | 待接入 Windows x64、Linux x64、Linux arm64。配套版本和依赖接线见[第三批范围](agent-notes/proposed/architecture/2026-10-28-batch-module-migration.md#范围与阶段)。 |
 | 明确排除 | fastdeploy、nndeploy、ftxui、logo、mysql、gtsam、lastools | 不迁入，不列为待迁候选。 |
 
 ## 保留的范围限制

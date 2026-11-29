@@ -10,15 +10,15 @@ Status: proposed
 
 参考仓库为 `D:/Work/AutoLibBuilder`。沿用[模块扩展约束](2026-10-20-module-expansion.md)，迁移模块声明、必要补丁、专用文件及导入适配，不修改参考仓库，不重构根 CMake。公共引擎仅将通用包的 queue 专用资格检查改为按声明复制映射核对实际载荷，不增加逐库白名单或新配置字段。
 
-当前配方的 adapter 格式统一、七份缺失补齐及实际消费与搬迁证据由[导入适配决定](../../implemented/architecture/2026-11-04-package-adapter-standardization.md)拥有，不改变本记录的迁移配置、既有验证结论或 sherpa-onnx 暂停安排，也不将 ONNX Runtime adapter 解释为升级其版本。
+已迁入配方的 adapter 格式、七份缺失适配的补齐及实际消费与搬迁证据由[导入适配决定](../../implemented/architecture/2026-11-04-package-adapter-standardization.md)拥有，其中 ONNX Runtime 的验证适用于 1.24.4。
 
 ### 范围与阶段
 
 首批一次迁入 16 库：asio、clipper2、cpp-httplib、eigen、expected、gtest、libzmq、nativefiledialog-extended、portaudio、pybind11、sdl3、spdlog、taskflow、websocketpp、yaml-cpp、boost。
 
-第二批一次迁入三库：oneTBB、imgui、pcl。sherpa-onnx 后置，目标是升级至实施前确认的最新上游版本；版本、功能选项、依赖与适配方案须单独讨论确认，本批不迁入，也不提前改动其依赖。
+第二批迁入 oneTBB、imgui、pcl。Sherpa-onnx 及其配套版本属于第三批。
 
-第三批 sherpa-onnx 迁入与配套 onnxruntime 1.28.2 升级一并后置，待版本管理完成后另行恢复。当前分支交付范围仅为前两批共 19 库及其必要接线，onnxruntime 保持 1.24.4。下文保留已确认的 sherpa-onnx v2.0.1 与 onnxruntime 1.28.2 适配基线，不代表迁入或升级已验证完成，也不包含 VoiceAsst 源码或模型修改。
+第三批交付 `onnxruntime@1.28.2` 和 `sherpa-onnx@2.0.3` 两个配方版本，目标为 Windows x64、Linux x64 和 Linux arm64。配方目录及各自的导入适配承载所需接线。`onnxruntime` 裸名继续解析到 `1.24.4`，sherpa 使用精确依赖。VoiceAsst 源码、模型及公共构建和交付机制在本批范围外。
 
 明确排除 fastdeploy、nndeploy、ftxui、logo、mysql、gtsam、lastools，不迁入，也不保留为待迁候选。lastools 的参考实现仅支持 Windows；排除该库，不为它扩展公共引擎或 CI 的模块平台筛选。已有模块不重复迁移；只为本批依赖闭包补齐必需的既有模块导入适配，例如 Boost 依赖的 zlib，不扩成全库适配。
 
@@ -32,27 +32,27 @@ pcl 声明依赖 lz4、flann、boost、eigen、zlib，保留静态 PCL、共享 
 
 三库均沿用现有 TOML、资源、补丁及自定义步骤能力，不修改公共引擎或根 CMake。第二批只在 109 通过普通根入口进行一次整批配置、编译安装，复用既有依赖；核对头文件、静动态库、实际导出配置、运行依赖及打包内容。不新增测试或消费者编译，失败后的修复续跑仍按下文约定确认，三平台消费验收由用户手动触发 CI。
 
-### 暂停原因与版本管理前置要求
+### Eigen 版本与构建接线
 
-版本管理面向不同项目选择同一库的不同版本，而不是在同一个程序内混用两个 Eigen 版本。PCL 项目保留 Eigen 3.4.0，sherpa-onnx 项目使用 Eigen 5.0.1；不能为迁入 sherpa 而全局升级 Eigen、迫使 PCL 一起适配。当前 PCL 的 Eigen3 查找约束与 Eigen 5 的版本配置不兼容，统一升级不是本次迁移的必要步骤。
+PCL 项目使用 `eigen@3.4.0`，sherpa-onnx 项目使用 `eigen@5.0.1`。PCL 对 Eigen3 的版本约束与 Eigen 5 配置不兼容。两个项目各自解析精确闭包，同一次 CMake 配置只允许一个 Eigen 版本。两个 Eigen 版本的[独立真实消费均已验证](../../implemented/architecture/2026-11-04-package-adapter-standardization.md#验证结果)。
 
-后续版本管理须支持同一包的不同版本分别发布和保留，并让各项目选择所需版本及其依赖闭包；安装和消费结果不得相互覆盖或混用。具体发布标识、目录布局和版本选择接口留待独立设计，本轮不实现，也不引入自动依赖求解。
+`kaldi-hmm-gmm` 是 sherpa 的构建依赖，其 v1.2.1 默认获取 Eigen 5.0.1。通过 sherpa 配方内的局部适配，让它使用 xxautolib 安装的 `eigen@5.0.1`，由该安装的 `Eigen3Config.cmake` 提供 `Eigen3::Eigen`，而且缺失时直接报错。构建时检查实际 Eigen 头文件路径，包闭包分别核对 sherpa 和 PCL 所选版本。[上游 Eigen 获取逻辑](https://github.com/csukuangfj/kaldi-hmm-gmm/blob/v1.2.1/cmake/eigen.cmake)
 
-恢复 sherpa 迁入前，须先验证 PCL 与 sherpa 两个独立项目分别取得指定 Eigen 版本及对应依赖，不依赖修改全局单一版本。恢复时再确认上游发行版与下文基线是否需要更新；本轮不继续修补或编译 sherpa。
+### sherpa-onnx 适配
 
-### sherpa-onnx 适配基线（暂停）
-
-以 [v2.0.1 正式发行版](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.1)为来源，Git 固定完整提交 `af2d8d81dbfa61c4cea4c568da78f3982edca005`。沿用参考静态 CPU 构建，启用 TTS 和说话人分离，使用本仓库独立 onnxruntime 的共享 CPU 运行库；静态 sherpa 不意味着整个依赖链静态自包含。
+以 [v2.0.3 正式发行版](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.3)为来源，Git 固定完整提交 `38016c6e0622e90bf417c35e8b47e0eb805af417`。沿用参考静态 CPU 构建，启用 TTS 和说话人分离。配方声明 `depends = ["eigen@5.0.1", "onnxruntime@1.28.2"]`，构建使用本仓库独立 ONNX Runtime 包的头文件和共享 CPU 库。
 
 只交付 `sherpa-onnx-core` 原生 C++ 接口。`SHERPA_ONNX_ENABLE_C_API`、`SHERPA_ONNX_ENABLE_PYTHON`、`SHERPA_ONNX_ENABLE_JNI`、WASM 总开关及所有 WASM 子开关关闭，不构建语言绑定；上游依赖 C API 的 `sherpa-onnx-cxx-api` 封装也不交付。PortAudio、WebSocket、工具程序、C/C++ 接口示例、测试、断言检查及 Sanitizer 关闭；GPU、DirectML、D3D 和各专用硬件后端保持关闭。Windows 保留动态 CRT `/MD`，Linux 不静态链接 libstdc++，不以语言接口裁剪为由关闭 TTS 或说话人分离算法。
 
 接受 v2.0 的 TTS 前端调整，不恢复内置 espeak-ng 或 piper-phonemize，也不新增外部音素转换模块。依赖这些组件的模型须由消费应用采用词典或自行提供音素；普通文本推理并未整体删除。VoiceAsst 的默认 `matcha-icefall-zh-baker` 配置使用词典、tokens、FST 与 vocos，不配置 espeak 数据目录；源码核对不构成新版模型推理验收，发音、标点、停顿和流式分块仍可能变化。旧 Generate 重载仍存在且已标记弃用，本阶段不修改下游调用。行为依据为[上游 TTS 前端变更](https://github.com/k2-fsa/sherpa-onnx/pull/4055)。
 
-onnxruntime 继续完整复制 Microsoft 官方 CPU 归档，三种目标来源统一为 1.28.2，不换成 sherpa 作者的另一套预编译包，不在 sherpa 资源内重复构建或下载运行库。新增其模块导入适配，供 sherpa 声明 `depends=["onnxruntime"]` 并传递唯一的 `autolib::onnxruntime`。升级配套更新版本、三平台 URL、SHA256 和查找元数据；已有来源、构建状态或安装内容先核对并保留备份，不能因旧 sentinel 存在而跳过升级。
+sherpa 模块局部补丁绑定独立包的头文件、共享库以及 Windows DLL 与 `.lib` 导入库，并在依赖缺失时停止配置。上游的系统查找、自动下载和随 sherpa 安装第二份 ONNX Runtime 均禁用。安装原生 C++ 头文件、必要依赖头文件和相应静态产物。`autolib::sherpa-onnx` 按本次启用功能精确列举所需静态库及平台链接要求，包含 `utf8proc` 和 `kaldi-hmm-gmm-core`，并传递 `autolib::onnxruntime` 及公开头所需的 `autolib::eigen`。该清单以实际 Core 链接与安装产物为准，上游 `.pc` 还含 C API 目标。
 
-sherpa 只通过模块局部补丁适配本仓库运行库位置，保留参考 Windows CPU 的 DLL/导入库定位修正；不扩展公共引擎。安装原生 C++ 头文件、必要依赖头文件和构建产物，按新版删除 espeak/piper 静态依赖并加入 utf8proc。`autolib::sherpa-onnx` 精确列举本次配置的静态库及系统链接要求，传递 sibling onnxruntime，不扫描任意库或照抄仍含 C API 的上游静态 `.pc` 链接清单。
+### ONNX Runtime 1.28.2 来源
 
-第三批仍只在 109 通过普通根入口进行一次配置与编译安装，不新增测试或消费者编译。核对原生 C++ 头文件、TTS/说话人分离开关、静态库符号、C/JNI/Python/WASM 产物缺席、实际 onnxruntime 路径及共享库依赖，随后使用已有工具核对两包闭包与打包内容。不启动模型推理，也不把编译、符号或归档检查当成语音效果验收；Windows、Linux aarch64 和真实消费链接由用户 CI 验收。失败后先报告原因，取得确认再修复续跑。
+`onnxruntime@1.28.2` 沿用 `copy` 配方，完整复制同版本 CPU 共享库归档并提供 `autolib::onnxruntime`。三个目标各固定 [sherpa-onnx 维护者发行版](https://github.com/csukuangfj/onnxruntime-libs/releases/tag/v1.28.2)的一个归档 URL 和 SHA-256。Windows 使用 x64 `/MD` Release，Linux 使用 x64 和 arm64 的 glibc 2.17 Release。三份归档的完整下载和 SHA-256 已与 sherpa-onnx v2.0.3 的 CMake 声明核对。现有 `1.24.4` 配方及其安装、缓存独立保留。
+
+Microsoft 官方 GitHub 的三份 `1.28.2` 资产返回 `404`。两家发布的是独立构建，[配方的有序 URL 列表](../../../subsystems/module-recipes.md#来源与安装字段)要求所有候选共用一个 SHA-256，因此每个目标仅配置一个来源。[路线图](../../../roadmap.md#后续维护方向)记录官方资产恢复后的来源切换。
 
 ### 接入与交付
 
@@ -78,6 +78,8 @@ sherpa 只通过模块局部补丁适配本仓库运行库位置，保留参考 
 
 **为每库新增测试代码或测试工程。** 本批主要风险是来源、构建配置、安装布局和导入接线；按本轮约定，通过真实构建与产物核对验证，包括已确认的通用包校验调整，不扩建测试基础设施。公共回归、消费链接及跨平台缺口由用户后续 CI 验收。
 
+**在构建时自动切换两套 ONNX Runtime 归档。** 两套归档的摘要不同，需要逐来源校验和维护。每个平台固定一份已核对的预编译包，沿用现有单摘要下载和成品缓存。
+
 ## 验收标准
 
 首批 16 库通过普通根入口在 109 机器完成实际构建安装；纯头文件库核对复制或安装结果。核对代表头文件、实际库文件、导出配置和必要运行文件，确认参考配置中的依赖与产物一致。不得只以 configure 成功或 sentinel 命中作为构建证据。
@@ -85,6 +87,8 @@ sherpa 只通过模块局部补丁适配本仓库运行库位置，保留参考 
 不新增测试代码或测试工程。109 整批编译失败后，经用户确认修复并在原工作目录增量续跑，不额外编译搬迁消费者、不逐库重复编译、不在其他机器复测。使用本次安装结果核对 adapter、依赖闭包和打包内容；公共回归、消费链接及三平台验证留给用户手动触发的 CI。保留简明构建与产物记录，未验证的平台和运行能力如实说明。
 
 首批本地验收后再进入后续阶段。所有范围内模块完成后，向用户交付源码、实际验证结果及遗留限制；三平台 CI 的最终构建、发布和消费验收由用户手动触发，不以 109 机器的结果替代。
+
+第三批在 109 使用普通根入口配置、编译和安装，检查原生 C++ 头文件、TTS 与说话人分离的开关和静态库符号、C/JNI/Python/WASM 产物缺席、Eigen 与 ONNX Runtime 的实际使用路径及两包精确闭包和打包内容。ONNX Runtime 的交付检查沿用[预编译包验收约定](../../../testing.md#预编译二进制包免验)。本地阶段不新增测试工程、不编译消费者、不运行模型。Windows x64、Linux arm64 及最终实际消费链接由用户手动 CI 验收，Windows 需核对 `.lib` 和 DLL 同属 `onnxruntime@1.28.2`。失败时报告原因，修复和续跑须按执行授权确认。
 
 ## 风险
 
@@ -120,6 +124,6 @@ PCL 的十一项消费组件静态库、公开头和 Config 均已核对；Linux
 
 ## 第三批暂停状态
 
-109 的第三批根配置退出码为 0，首次构建退出码为 2，日志为 `build/stage3-configure.log` 与 `build/stage3-build.log`。失败发生在 sherpa 子配置阶段：新增许可证安装规则把 json、kissfft 的 `LICENSES` 目录交给 `install(FILES)`，尚未进入 sherpa C++ 编译。该额外安装规则不属于必要迁移适配，恢复迁入时应撤回，不扩修许可证搜集机制。
+基于 sherpa-onnx v2.0.1 的草稿曾在 109 完成根配置，退出码为 0，首次构建退出码为 2。日志为 `build/stage3-configure.log` 与 `build/stage3-build.log`。失败发生在 sherpa 子配置阶段，额外许可证规则把 json、kissfft 的 `LICENSES` 目录交给 `install(FILES)`，尚未进入 sherpa C++ 编译。恢复范围仅保留必要安装适配，省略该额外规则。
 
-sherpa 配方、补丁、导入适配及 onnxruntime 升级均未完成安装、消费和打包验收，不计入前两批成果。五个草稿文件已完整备份至本地忽略目录 `.superpowers/sherpa-paused-draft/`，移出模块发现范围；onnxruntime 配方恢复为分支已有的 1.24.4，不新增其导入适配。该本地备份不随 Git 交付，后续恢复前须核对草稿与正式适配基线，不直接视为可发布模块。109 的源码、安装和构建数据保持原样，不作为恢复后版本已就绪的依据。
+sherpa 配方、补丁、导入适配及 onnxruntime 升级草稿均未完成安装、消费和打包验收。五个草稿文件曾备份至本地忽略目录 `.superpowers/sherpa-paused-draft/` 并移出模块发现范围。若能取得草稿，复用前按本记录核对；109 当时留下的源码和产物不作为新版本的验收证据。
