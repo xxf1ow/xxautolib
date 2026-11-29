@@ -18,7 +18,7 @@ Status: proposed
 
 第二批迁入 oneTBB、imgui、pcl。Sherpa-onnx 及其配套版本属于第三批。
 
-第三批交付 `onnxruntime@1.28.2` 和 `sherpa-onnx@2.0.3` 两个配方版本，目标为 Windows x64、Linux x64 和 Linux arm64。配方目录及各自的导入适配承载所需接线。`onnxruntime` 裸名继续解析到 `1.24.4`，sherpa 使用精确依赖。VoiceAsst 源码、模型及公共构建和交付机制在本批范围外。
+第三批交付 `onnxruntime@1.28.2` 和 `sherpa-onnx@2.0.3` 两个配方版本，目标为 Windows x64、Linux x64、Linux arm64 和 macOS arm64。配方目录及各自的导入适配承载所需接线。`onnxruntime` 裸名继续解析到 `1.24.4`，sherpa 使用精确依赖。VoiceAsst 源码、模型及公共构建和交付机制在本批范围外。
 
 明确排除 fastdeploy、nndeploy、ftxui、logo、mysql、gtsam、lastools，不迁入，也不保留为待迁候选。lastools 的参考实现仅支持 Windows；排除该库，不为它扩展公共引擎或 CI 的模块平台筛选。已有模块不重复迁移；只为本批依赖闭包补齐必需的既有模块导入适配，例如 Boost 依赖的 zlib，不扩成全库适配。
 
@@ -52,11 +52,13 @@ Linux 配方声明 `python3` 作为构建依赖，以满足 `kaldi_native_io` �
 
 Windows 配方将 `kaldi-hmm-gmm` 固定为上游原定的 v1.2.1 归档，并应用局部补丁。父构建已指定 `CMAKE_MSVC_RUNTIME_LIBRARY` 时，子项目继承该值，避免静态归档里的 `/MT` 对象与 `/MD` 消费者发生链接冲突。[Windows 链接证据](https://github.com/xxf1ow/xxautolib/actions/runs/46272557864/job/141376781354)
 
+macOS arm64 构建使用独立包的 `libonnxruntime.dylib`。`autolib::sherpa-onnx` 传递上游静态构建所需的 Apple `Foundation` 框架。[上游链接配置](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.3/sherpa-onnx/csrc/CMakeLists.txt)
+
 ### ONNX Runtime 1.28.2 来源
 
-`onnxruntime@1.28.2` 沿用 `copy` 配方，完整复制同版本 CPU 共享库归档并提供 `autolib::onnxruntime`。三个目标各固定 [sherpa-onnx 维护者发行版](https://github.com/csukuangfj/onnxruntime-libs/releases/tag/v1.28.2)的一个归档 URL 和 SHA-256。Windows 使用 x64 `/MD` Release，Linux 使用 x64 和 arm64 的 glibc 2.17 Release。三份归档的完整下载和 SHA-256 已与 sherpa-onnx v2.0.3 的 CMake 声明核对。现有 `1.24.4` 配方及其安装、缓存独立保留。
+`onnxruntime@1.28.2` 沿用 `copy` 配方，完整复制同版本 CPU 共享库归档并提供 `autolib::onnxruntime`。每个目标各固定 [sherpa-onnx 维护者发行版](https://github.com/csukuangfj/onnxruntime-libs/releases/tag/v1.28.2)的一个归档 URL 和 SHA-256。Windows 使用 x64 `/MD` Release，Linux 使用 x64 和 arm64 的 glibc 2.17 Release，macOS 使用原生 arm64 归档。归档的完整下载和 SHA-256 已与 sherpa-onnx v2.0.3 的 CMake 声明核对。现有 `1.24.4` 配方及其安装、缓存独立保留。
 
-Microsoft 官方 GitHub 的三份 `1.28.2` 资产返回 `404`。两家发布的是独立构建，[配方的有序 URL 列表](../../../subsystems/module-recipes.md#来源与安装字段)要求所有候选共用一个 SHA-256，因此每个目标仅配置一个来源。[路线图](../../../roadmap.md#后续维护方向)记录官方资产恢复后的来源切换。
+恢复接入时核对的 Microsoft 官方 GitHub `1.28.2` 资产返回 `404`。两家发布的是独立构建，[配方的有序 URL 列表](../../../subsystems/module-recipes.md#来源与安装字段)要求所有候选共用一个 SHA-256，因此每个目标仅配置一个来源。[路线图](../../../roadmap.md#后续维护方向)记录官方资产恢复后的来源切换。
 
 ### 接入与交付
 
@@ -92,7 +94,7 @@ Microsoft 官方 GitHub 的三份 `1.28.2` 资产返回 `404`。两家发布的�
 
 首批本地验收后再进入后续阶段。所有范围内模块完成后，向用户交付源码、实际验证结果及遗留限制；三平台 CI 的最终构建、发布和消费验收由用户手动触发，不以 109 机器的结果替代。
 
-第三批在 109 使用普通根入口配置、编译和安装，检查原生 C++ 头文件、TTS 与说话人分离的开关和静态库符号、C/JNI/Python/WASM 产物缺席、Eigen 与 ONNX Runtime 的实际使用路径及两包精确闭包和打包内容。ONNX Runtime 的独立交付检查沿用[预编译包验收约定](../../../testing.md#预编译二进制包免验)。Linux x64 消费者通过既有安装消费 driver 从解包后的产物链接 TTS 和说话人分离符号，并核对实际加载的 ONNX Runtime 路径。Windows x64 和 Linux arm64 使用真实 GitHub CI 验收，Windows 需核对 `.lib` 和 DLL 同属 `onnxruntime@1.28.2`。验收范围限于构建、链接和不加载模型的运行检查。
+第三批在 109 使用普通根入口配置、编译和安装，检查原生 C++ 头文件、TTS 与说话人分离的开关和静态库符号、C/JNI/Python/WASM 产物缺席、Eigen 与 ONNX Runtime 的实际使用路径及两包精确闭包和打包内容。ONNX Runtime 的独立交付检查沿用[预编译包验收约定](../../../testing.md#预编译二进制包免验)。Linux x64 消费者通过既有安装消费 driver 从解包后的产物链接 TTS 和说话人分离符号，并核对实际加载的 ONNX Runtime 路径。四个平台使用真实 GitHub CI 验收，Windows 需核对 `.lib` 和 DLL 同属 `onnxruntime@1.28.2`。验收范围限于构建、链接和不加载模型的运行检查。
 
 ## 风险
 

@@ -309,14 +309,15 @@ func TestVersionedRealDeclarations(t *testing.T) {
 		"pcl": "pcl-1.15.1", "portaudio": "v190700_20210406", "pybind11": "2.13.6", "queue": "45db9a8b4431",
 		"ruckig": "0.19.4", "sdl3": "3.2.30", "sherpa-onnx": "2.0.3", "spdlog": "1.17.0", "taskflow": "83f90a279aaa", "visp": "3.7.0", "websocketpp": "4dfe1be74e68", "yaml-cpp": "2decf96e915d", "zlib": "1.3.1",
 	}
+	additionalVersions := []string{"asio@1.24.0", "eigen@5.0.1", "onnxruntime@1.28.2"}
 	for _, slot := range []struct{ system, arch string }{{"Windows", "x86_64"}, {"Linux", "x86_64"}, {"Linux", "aarch64"}} {
 		t.Run(slot.system+"/"+slot.arch, func(t *testing.T) {
 			modules, err := loadModuleClosure(root, nil, slot.system, slot.arch)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(modules) != 38 {
-				t.Fatalf("want 38 versions, got %d", len(modules))
+			if want := len(versions) + len(additionalVersions); len(modules) != want {
+				t.Fatalf("want %d versions, got %d", want, len(modules))
 			}
 			byRef := map[string]*moduleDefinition{}
 			for _, m := range modules {
@@ -331,14 +332,10 @@ func TestVersionedRealDeclarations(t *testing.T) {
 					t.Fatal("missing recipe", name, version)
 				}
 			}
-			if byRef["asio@1.24.0"] == nil {
-				t.Fatal("missing explicit Asio 1.24.0")
-			}
-			if byRef["eigen@5.0.1"] == nil {
-				t.Fatal("missing explicit Eigen 5.0.1")
-			}
-			if byRef["onnxruntime@1.28.2"] == nil {
-				t.Fatal("missing explicit ONNX Runtime 1.28.2")
+			for _, ref := range additionalVersions {
+				if byRef[ref] == nil {
+					t.Fatalf("missing explicit recipe %q", ref)
+				}
 			}
 			pcl := byRef["pcl@pcl-1.15.1"]
 			if !reflect.DeepEqual(pcl.Depends, []string{"lz4@1.10.0", "flann@f9caaf609d8b", "boost@1.87.0", "eigen@3.4.0", "zlib@1.3.1"}) {

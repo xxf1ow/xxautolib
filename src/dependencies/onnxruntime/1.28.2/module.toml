@@ -1,6 +1,6 @@
 # ONNX Runtime：完整安装 sherpa-onnx 维护者构建的 CPU 共享库归档。
 type = "copy"
-package_platforms = ["windows-x86_64", "linux-x86_64", "linux-aarch64"]
+package_platforms = ["windows-x86_64", "linux-x86_64", "linux-aarch64", "darwin-aarch64"]
 sentinel = "include/onnxruntime_c_api.h"
 
 [[copy]]
@@ -21,3 +21,8 @@ DOWNLOAD_NAME = "onnxruntime-linux-x64-glibc2_17-Release-1.28.2.zip"
 URL = ["https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-linux-aarch64-glibc2_17-Release-1.28.2.zip"]
 URL_HASH = "SHA256=28083273643f40fa6477ef9d53986fe216304710c4b1c743b217a4effd016339"
 DOWNLOAD_NAME = "onnxruntime-linux-aarch64-glibc2_17-Release-1.28.2.zip"
+
+[platforms.darwin-aarch64.source]
+URL = ["https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-osx-arm64-1.28.2.zip"]
+URL_HASH = "SHA256=d9e5c0c79929e201f5b8eb095e6809a91ce78be9866a1bca0dfab7e20b40ae40"
+DOWNLOAD_NAME = "onnxruntime-osx-arm64-1.28.2.zip"

@@ -1,6 +1,6 @@
 # sherpa-onnx：静态 CPU 语音工具库，提供原生 C++ 接口、TTS 和说话人分离。
 type = "cmake"
-package_platforms = ["windows-x86_64", "linux-x86_64", "linux-aarch64"]
+package_platforms = ["windows-x86_64", "linux-x86_64", "linux-aarch64", "darwin-aarch64"]
 depends = ["eigen@5.0.1", "onnxruntime@1.28.2"]
 sentinel = "include/sherpa-onnx/csrc/offline-tts.h"
 

@@ -26,7 +26,7 @@
 
 待实施：Microsoft 恢复 `onnxruntime@1.28.2` 官方 CPU 归档的公开下载后，核对各目标归档的来源、SHA-256、布局与消费兼容性，将其设为配方来源并重新验证产物。当前第三批每个平台固定一份维护者归档，原因见[来源决定](agent-notes/proposed/architecture/2026-10-28-batch-module-migration.md#onnx-runtime-1282-来源)。
 
-当前 33 个配方版本均有 adapter。编写步骤见[模块技能参考](../.agents/skills/add-third-party-module/references/adapter-baselines.md)，平台与消费范围见[配方与 macOS 验收](agent-notes/implemented/architecture/2026-11-06-module-recipe-contract-and-macos-validation.md#验证结果)及[导入适配记录](agent-notes/implemented/architecture/2026-11-04-package-adapter-standardization.md#验证结果)。
+编写步骤见[模块技能参考](../.agents/skills/add-third-party-module/references/adapter-baselines.md)，平台与消费范围见[配方与 macOS 验收](agent-notes/implemented/architecture/2026-11-06-module-recipe-contract-and-macos-validation.md#验证结果)及[导入适配记录](agent-notes/implemented/architecture/2026-11-04-package-adapter-standardization.md#验证结果)。
 
 ## 建议接入顺序
 
