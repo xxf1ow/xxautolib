@@ -140,4 +140,8 @@ sherpa 配方、补丁、导入适配及 onnxruntime 升级草稿均未完成安
 
 importer 准备的精确闭包为 `eigen@5.0.1`、`onnxruntime@1.28.2`、`sherpa-onnx@2.0.3`。builder 在同一构建目录的 `release/` 写入两个新增版本的 Linux x64 归档，已核对 adapter、静态 Core、独立共享库与代表头文件。`TestVersionedRealDeclarations` 的 Windows x64、Linux x64、Linux arm64 三个配方子例通过。
 
-109 上的独立消费者首次编译发现公开头 `fst/fst-decl.h` 引用的 `fst/windows_defs.inc` 缺失。将该文件纳入原生 SDK 后，从重新打包并解包的两个归档通过公共入口编译、链接并运行。CTest 通过 1/1，`nm` 确认可执行文件包含 `OfflineTts::Generate` 和 `OfflineSpeakerDiarization::Process`，`ldd` 确认加载解包目录内 `onnxruntime/1.28.2/lib/libonnxruntime.so`。证据位于构建目录的 `consumer-verified.a9bNcS/validation/run-46b17defa7928883`。Windows x64 和 Linux arm64 的实机构建与消费仍待 GitHub CI 验证。
+109 上的独立消费者首次编译发现公开头 `fst/fst-decl.h` 引用的 `fst/windows_defs.inc` 缺失。将该文件纳入原生 SDK 后，从重新打包并解包的两个归档通过公共入口编译、链接并运行。CTest 通过 1/1，`nm` 确认可执行文件包含 `OfflineTts::Generate` 和 `OfflineSpeakerDiarization::Process`，`ldd` 确认加载解包目录内 `onnxruntime/1.28.2/lib/libonnxruntime.so`。证据位于构建目录的 `consumer-verified.a9bNcS/validation/run-46b17defa7928883`。
+
+## 第三批 GitHub CI 验证结果
+
+[全平台运行](https://github.com/xxf1ow/xxautolib/actions/runs/46274165156) 的源码提交为 `3c54cb6e81b46dbddea7a789a65399e4ef2212f7`。第一次运行中 Windows x64、Linux x64 和 Linux arm64 的实际构建与消费检查通过，Darwin 在准备工具时因 Go 下载 DNS 故障失败。同一提交的第二次运行整体通过，三个支持平台复用已验证的 `sherpa-onnx@2.0.3`、`onnxruntime@1.28.2` 成品。Darwin 作业通过工具准备和平台过滤检查。
