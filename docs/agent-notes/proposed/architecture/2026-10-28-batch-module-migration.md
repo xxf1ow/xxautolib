@@ -50,6 +50,8 @@ sherpa 模块局部补丁绑定独立包的头文件、共享库以及 Windows D
 
 Linux 配方声明 `python3` 作为构建依赖，以满足 `kaldi_native_io` 的配置检查。Windows adapter 传递 `FST_NO_DYNAMIC_LINKING` 和 `NOMINMAX`，保持 OpenFst 的注册模式并保护公开头中的标准库 `min`、`max` 调用。[首次 CI](https://github.com/xxf1ow/xxautolib/actions/runs/46268517951) · [第二次 CI](https://github.com/xxf1ow/xxautolib/actions/runs/46270464291)
 
+Windows 配方将 `kaldi-hmm-gmm` 固定为上游原定的 v1.2.1 归档，并应用局部补丁。父构建已指定 `CMAKE_MSVC_RUNTIME_LIBRARY` 时，子项目继承该值，避免静态归档里的 `/MT` 对象与 `/MD` 消费者发生链接冲突。[Windows 链接证据](https://github.com/xxf1ow/xxautolib/actions/runs/46272557864/job/141376781354)
+
 ### ONNX Runtime 1.28.2 来源
 
 `onnxruntime@1.28.2` 沿用 `copy` 配方，完整复制同版本 CPU 共享库归档并提供 `autolib::onnxruntime`。三个目标各固定 [sherpa-onnx 维护者发行版](https://github.com/csukuangfj/onnxruntime-libs/releases/tag/v1.28.2)的一个归档 URL 和 SHA-256。Windows 使用 x64 `/MD` Release，Linux 使用 x64 和 arm64 的 glibc 2.17 Release。三份归档的完整下载和 SHA-256 已与 sherpa-onnx v2.0.3 的 CMake 声明核对。现有 `1.24.4` 配方及其安装、缓存独立保留。

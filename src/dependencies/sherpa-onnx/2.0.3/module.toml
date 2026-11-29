@@ -57,3 +57,16 @@ file = "use-packaged-onnxruntime.patch"
 
 [[patches]]
 file = "install-native-sdk.patch"
+
+# Windows 静态库沿用父构建的 MSVC 运行库选择。
+[platforms.windows-x86_64.resources.kaldi_hmm_gmm]
+URL = ["https://github.com/csukuangfj/kaldi-hmm-gmm/archive/refs/tags/v1.2.1.tar.gz"]
+URL_HASH = "SHA256=8344681ef464373bab54d548877ffa1cc82c16097e4f0975ce7b497c2e5b6e33"
+DOWNLOAD_NAME = "kaldi-hmm-gmm-1.2.1.tar.gz"
+
+[platforms.windows-x86_64.cmake.cache]
+FETCHCONTENT_SOURCE_DIR_KALDI_HMM_GMM = "<RESOURCE_SOURCE_DIR:kaldi_hmm_gmm>"
+
+[[platforms.windows-x86_64.patches]]
+file = "kaldi-hmm-gmm-msvc-runtime.patch"
+resource = "kaldi_hmm_gmm"
