@@ -56,7 +56,7 @@
 | 首批常规迁移 | asio、clipper2、cpp-httplib、eigen、expected、gtest、libzmq、nativefiledialog-extended、portaudio、pybind11、sdl3、spdlog、taskflow、websocketpp、yaml-cpp、boost | 配方及导入适配已迁入；历史安装与打包证据见[分批迁移记录](agent-notes/proposed/architecture/2026-10-28-batch-module-migration.md#首批验证结果)。 |
 | 第二批迁移 | oneTBB、imgui、pcl | 配方及导入适配已迁入；历史整批构建安装证据见[第二批验证结果](agent-notes/proposed/architecture/2026-10-28-batch-module-migration.md#第二批验证结果)。 |
 | 新增 ViSP | visp 3.7.0 | Config、Darwin 适配及消费搬迁已验，见[专项结果](agent-notes/implemented/architecture/2026-11-06-module-recipe-contract-and-macos-validation.md#visp-专项验收)。 |
-| 第三批迁移 | `onnxruntime@1.28.2`、`sherpa-onnx@2.0.3` | [三个支持平台的真实 CI 通过](agent-notes/proposed/architecture/2026-10-28-batch-module-migration.md#第三批-github-ci-验证结果)。 |
+| 第三批迁移 | `onnxruntime@1.28.2`、`sherpa-onnx@2.0.3` | [四个平台的真实 CI 通过](agent-notes/proposed/architecture/2026-10-28-batch-module-migration.md#第三批-github-ci-验证结果)。 |
 | 明确排除 | fastdeploy、nndeploy、ftxui、logo、mysql、gtsam、lastools | 不迁入，不列为待迁候选。 |
 
 ## 保留的范围限制

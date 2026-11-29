@@ -147,3 +147,5 @@ importer 准备的精确闭包为 `eigen@5.0.1`、`onnxruntime@1.28.2`、`sherpa
 ## 第三批 GitHub CI 验证结果
 
 [全平台运行](https://github.com/xxf1ow/xxautolib/actions/runs/46274165156) 的源码提交为 `3c54cb6e81b46dbddea7a789a65399e4ef2212f7`。第一次运行中 Windows x64、Linux x64 和 Linux arm64 的实际构建与消费检查通过，Darwin 在准备工具时因 Go 下载 DNS 故障失败。同一提交的第二次运行整体通过，三个支持平台复用已验证的 `sherpa-onnx@2.0.3`、`onnxruntime@1.28.2` 成品。Darwin 作业通过工具准备和平台过滤检查。
+
+[加入 macOS arm64 的全平台运行](https://github.com/xxf1ow/xxautolib/actions/runs/46280435100) 在源码提交 `88aceddebe615f9e31951897e927a04c6d393767` 上通过。macOS arm64 实际构建并验证 `sherpa-onnx@2.0.3` 和 `onnxruntime@1.28.2`，两个归档均已入库。sherpa 消费者链接精确版本的 `libonnxruntime.dylib` 和 Apple `Foundation`，CTest 通过 1/1。
