@@ -4,6 +4,9 @@ package_platforms = ["windows-x86_64", "linux-x86_64", "linux-aarch64"]
 depends = ["eigen@5.0.1", "onnxruntime@1.28.2"]
 sentinel = "include/sherpa-onnx/csrc/offline-tts.h"
 
+[system_dependencies] # kaldi_native_io 配置阶段要求 Python 3 解释器。
+apt = ["python3"]
+
 [source]
 GIT_REPOSITORY = "https://github.com/k2-fsa/sherpa-onnx.git"
 GIT_TAG = "38016c6e0622e90bf417c35e8b47e0eb805af417"

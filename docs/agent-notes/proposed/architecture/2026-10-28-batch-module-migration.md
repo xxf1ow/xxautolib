@@ -48,6 +48,8 @@ PCL 项目使用 `eigen@3.4.0`，sherpa-onnx 项目使用 `eigen@5.0.1`。PCL �
 
 sherpa 模块局部补丁绑定独立包的头文件、共享库以及 Windows DLL 与 `.lib` 导入库，并在依赖缺失时停止配置。上游的系统查找、自动下载和随 sherpa 安装第二份 ONNX Runtime 均禁用。安装原生 C++ 头文件、必要依赖头文件和相应静态产物。`autolib::sherpa-onnx` 按本次启用功能精确列举所需静态库及平台链接要求，包含 `utf8proc` 和 `kaldi-hmm-gmm-core`，并传递 `autolib::onnxruntime` 及公开头所需的 `autolib::eigen`。该清单以实际 Core 链接与安装产物为准，上游 `.pc` 还含 C API 目标。
 
+Linux 配方声明 `python3` 作为构建依赖，以满足 `kaldi_native_io` 的配置检查。Windows adapter 传递 OpenFst 静态构建公开的 `FST_NO_DYNAMIC_LINKING`，让消费者按与库一致的注册模式编译公开头。[首次全平台 CI 证据](https://github.com/xxf1ow/xxautolib/actions/runs/46268517951)
+
 ### ONNX Runtime 1.28.2 来源
 
 `onnxruntime@1.28.2` 沿用 `copy` 配方，完整复制同版本 CPU 共享库归档并提供 `autolib::onnxruntime`。三个目标各固定 [sherpa-onnx 维护者发行版](https://github.com/csukuangfj/onnxruntime-libs/releases/tag/v1.28.2)的一个归档 URL 和 SHA-256。Windows 使用 x64 `/MD` Release，Linux 使用 x64 和 arm64 的 glibc 2.17 Release。三份归档的完整下载和 SHA-256 已与 sherpa-onnx v2.0.3 的 CMake 声明核对。现有 `1.24.4` 配方及其安装、缓存独立保留。

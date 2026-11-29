@@ -31,7 +31,10 @@ endforeach()
 
 target_link_libraries(autolib::sherpa-onnx INTERFACE autolib::onnxruntime autolib::eigen)
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(WIN32)
+    # OpenFst 公开头要求消费者使用与静态库相同的注册模式。
+    target_compile_definitions(autolib::sherpa-onnx INTERFACE FST_NO_DYNAMIC_LINKING)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Threads REQUIRED)
     target_link_libraries(autolib::sherpa-onnx INTERFACE m ${CMAKE_DL_LIBS} Threads::Threads)
 endif()
