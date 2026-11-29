@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index ce6c966..2fafc5a 100644
+index ce6c966..ce6c966 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -613,6 +613,27 @@ endif()
@@ -19,7 +19,7 @@ index ce6c966..2fafc5a 100644
 +FetchContent_GetProperties(kaldifst SOURCE_DIR sdk_kaldifst)
 +FetchContent_GetProperties(simple-sentencepiece SOURCE_DIR sdk_ssentencepiece)
 +
-+install(DIRECTORY "${sdk_openfst}/src/include/fst" DESTINATION include FILES_MATCHING PATTERN "*.h")
++install(DIRECTORY "${sdk_openfst}/src/include/fst" DESTINATION include FILES_MATCHING PATTERN "*.h" PATTERN "windows_defs.inc")
 +install(DIRECTORY "${sdk_kaldi_decoder}/kaldi-decoder/csrc" DESTINATION include/kaldi-decoder FILES_MATCHING PATTERN "*.h")
 +install(DIRECTORY "${sdk_kaldi_hmm_gmm}/kaldi-hmm-gmm/csrc" DESTINATION include/kaldi-hmm-gmm FILES_MATCHING PATTERN "*.h")
 +install(DIRECTORY "${sdk_kaldi_native_fbank}/kaldi-native-fbank/csrc" DESTINATION include/kaldi-native-fbank FILES_MATCHING PATTERN "*.h")

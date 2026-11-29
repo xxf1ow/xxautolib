@@ -88,7 +88,7 @@ Microsoft 官方 GitHub 的三份 `1.28.2` 资产返回 `404`。两家发布的�
 
 首批本地验收后再进入后续阶段。所有范围内模块完成后，向用户交付源码、实际验证结果及遗留限制；三平台 CI 的最终构建、发布和消费验收由用户手动触发，不以 109 机器的结果替代。
 
-第三批在 109 使用普通根入口配置、编译和安装，检查原生 C++ 头文件、TTS 与说话人分离的开关和静态库符号、C/JNI/Python/WASM 产物缺席、Eigen 与 ONNX Runtime 的实际使用路径及两包精确闭包和打包内容。ONNX Runtime 的交付检查沿用[预编译包验收约定](../../../testing.md#预编译二进制包免验)。本地阶段不新增测试工程、不编译消费者、不运行模型。Windows x64、Linux arm64 及最终实际消费链接由用户手动 CI 验收，Windows 需核对 `.lib` 和 DLL 同属 `onnxruntime@1.28.2`。失败时报告原因，修复和续跑须按执行授权确认。
+第三批在 109 使用普通根入口配置、编译和安装，检查原生 C++ 头文件、TTS 与说话人分离的开关和静态库符号、C/JNI/Python/WASM 产物缺席、Eigen 与 ONNX Runtime 的实际使用路径及两包精确闭包和打包内容。ONNX Runtime 的独立交付检查沿用[预编译包验收约定](../../../testing.md#预编译二进制包免验)。Linux x64 消费者通过既有安装消费 driver 从解包后的产物链接 TTS 和说话人分离符号，并核对实际加载的 ONNX Runtime 路径。Windows x64 和 Linux arm64 使用真实 GitHub CI 验收，Windows 需核对 `.lib` 和 DLL 同属 `onnxruntime@1.28.2`。验收范围限于构建、链接和不加载模型的运行检查。
 
 ## 风险
 
@@ -134,4 +134,6 @@ sherpa 配方、补丁、导入适配及 onnxruntime 升级草稿均未完成安
 
 两个 Kaldi 子项目的编译参数均指向安装的 `eigen/5.0.1/include`，sherpa 指向独立的 `onnxruntime/1.28.2`。安装含原生 C++ 头及 adapter 所列全部静态库。静态 Core 提供 `OfflineTts::Generate` 和 `OfflineSpeakerDiarization::Process`，sherpa 安装不含 C API、JNI、Python 或 WASM 产物，也没有第二份 ONNX Runtime。独立 `libonnxruntime.so` 的 SONAME 与文件名一致，`ldd` 能解析其系统依赖。
 
-importer 准备的精确闭包为 `eigen@5.0.1`、`onnxruntime@1.28.2`、`sherpa-onnx@2.0.3`。builder 在同一构建目录的 `release/` 写入两个新增版本的 Linux x64 归档，已核对 adapter、静态 Core、独立共享库与代表头文件。`TestVersionedRealDeclarations` 的 Windows x64、Linux x64、Linux arm64 三个配方子例通过。Windows 与 Linux arm64 的实机构建、真实消费者链接和模型推理未验证。
+importer 准备的精确闭包为 `eigen@5.0.1`、`onnxruntime@1.28.2`、`sherpa-onnx@2.0.3`。builder 在同一构建目录的 `release/` 写入两个新增版本的 Linux x64 归档，已核对 adapter、静态 Core、独立共享库与代表头文件。`TestVersionedRealDeclarations` 的 Windows x64、Linux x64、Linux arm64 三个配方子例通过。
+
+109 上的独立消费者首次编译发现公开头 `fst/fst-decl.h` 引用的 `fst/windows_defs.inc` 缺失。将该文件纳入原生 SDK 后，从重新打包并解包的两个归档通过公共入口编译、链接并运行。CTest 通过 1/1，`nm` 确认可执行文件包含 `OfflineTts::Generate` 和 `OfflineSpeakerDiarization::Process`，`ldd` 确认加载解包目录内 `onnxruntime/1.28.2/lib/libonnxruntime.so`。证据位于构建目录的 `consumer-verified.a9bNcS/validation/run-46b17defa7928883`。Windows x64 和 Linux arm64 的实机构建与消费仍待 GitHub CI 验证。
