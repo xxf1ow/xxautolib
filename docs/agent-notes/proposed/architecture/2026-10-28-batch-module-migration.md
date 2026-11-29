@@ -36,7 +36,7 @@ pcl 声明依赖 lz4、flann、boost、eigen、zlib，保留静态 PCL、共享 
 
 PCL 项目使用 `eigen@3.4.0`，sherpa-onnx 项目使用 `eigen@5.0.1`。PCL 对 Eigen3 的版本约束与 Eigen 5 配置不兼容。两个项目各自解析精确闭包，同一次 CMake 配置只允许一个 Eigen 版本。两个 Eigen 版本的[独立真实消费均已验证](../../implemented/architecture/2026-11-04-package-adapter-standardization.md#验证结果)。
 
-`kaldi-hmm-gmm` 是 sherpa 的构建依赖，其 v1.2.1 默认获取 Eigen 5.0.1。通过 sherpa 配方内的局部适配，让它使用 xxautolib 安装的 `eigen@5.0.1`，由该安装的 `Eigen3Config.cmake` 提供 `Eigen3::Eigen`，而且缺失时直接报错。构建时检查实际 Eigen 头文件路径，包闭包分别核对 sherpa 和 PCL 所选版本。[上游 Eigen 获取逻辑](https://github.com/csukuangfj/kaldi-hmm-gmm/blob/v1.2.1/cmake/eigen.cmake)
+`kaldi-native-fbank` 和 `kaldi-hmm-gmm` 通过 sherpa 的 `cmake/eigen.cmake` 查找 Eigen。sherpa 配方在该共用入口使用 xxautolib 安装的 `eigen@5.0.1`。该安装的 `Eigen3Config.cmake` 提供两个子项目共享的 `Eigen3::Eigen`，缺失时停止配置。构建时检查实际 Eigen 头文件路径，包闭包分别核对 sherpa 和 PCL 所选版本。[上游 Eigen 获取逻辑](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.3/cmake/eigen.cmake)
 
 ### sherpa-onnx 适配
 
@@ -127,3 +127,11 @@ PCL 的十一项消费组件静态库、公开头和 Config 均已核对；Linux
 基于 sherpa-onnx v2.0.1 的草稿曾在 109 完成根配置，退出码为 0，首次构建退出码为 2。日志为 `build/stage3-configure.log` 与 `build/stage3-build.log`。失败发生在 sherpa 子配置阶段，额外许可证规则把 json、kissfft 的 `LICENSES` 目录交给 `install(FILES)`，尚未进入 sherpa C++ 编译。恢复范围仅保留必要安装适配，省略该额外规则。
 
 sherpa 配方、补丁、导入适配及 onnxruntime 升级草稿均未完成安装、消费和打包验收。五个草稿文件曾备份至本地忽略目录 `.superpowers/sherpa-paused-draft/` 并移出模块发现范围。若能取得草稿，复用前按本记录核对；109 当时留下的源码和产物不作为新版本的验收证据。
+
+## 第三批 Linux x64 验证结果
+
+109 的隔离源码根 `/home/lxx/xxautolib/build/sherpa-onnx-2.0.3.EXAzfq` 通过普通入口将 `sherpa-onnx@2.0.3` 及其依赖配置、编译并安装。平台为 Ubuntu 20.04 x86_64，工具链为 GCC 9.4、CMake 3.31.12 和 GNU Make 4.4.1。本次经授权从 macOS 获取第三方输入，109 复核归档 SHA-256 及上游 Git 提交，构建使用预置输入。构建证据位于该隔离根的 `build/sherpa-onnx-2.0.3/`，包括 `configure-shared-eigen.log`、`build.log` 和 `build-before-shared-eigen.log`。
+
+两个 Kaldi 子项目的编译参数均指向安装的 `eigen/5.0.1/include`，sherpa 指向独立的 `onnxruntime/1.28.2`。安装含原生 C++ 头及 adapter 所列全部静态库。静态 Core 提供 `OfflineTts::Generate` 和 `OfflineSpeakerDiarization::Process`，sherpa 安装不含 C API、JNI、Python 或 WASM 产物，也没有第二份 ONNX Runtime。独立 `libonnxruntime.so` 的 SONAME 与文件名一致，`ldd` 能解析其系统依赖。
+
+importer 准备的精确闭包为 `eigen@5.0.1`、`onnxruntime@1.28.2`、`sherpa-onnx@2.0.3`。builder 在同一构建目录的 `release/` 写入两个新增版本的 Linux x64 归档，已核对 adapter、静态 Core、独立共享库与代表头文件。`TestVersionedRealDeclarations` 的 Windows x64、Linux x64、Linux arm64 三个配方子例通过。Windows 与 Linux arm64 的实机构建、真实消费者链接和模型推理未验证。

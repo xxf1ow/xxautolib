@@ -1,0 +1,44 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ce6c966..20dd922 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -557,7 +557,7 @@ include(utf8proc)
+ include(kaldifst)
+ include(kaldi-decoder)
+ include(kaldi-hmm-gmm)
+-include(onnxruntime)
++include(cmake/xxautolib-onnxruntime.cmake)
+ include(simple-sentencepiece)
+ set(ONNXRUNTIME_DIR ${onnxruntime_SOURCE_DIR})
+ message(STATUS "ONNXRUNTIME_DIR: ${ONNXRUNTIME_DIR}")
+diff --git a/cmake/xxautolib-onnxruntime.cmake b/cmake/xxautolib-onnxruntime.cmake
+new file mode 100644
+index 0000000..95e89b0
+--- /dev/null
++++ b/cmake/xxautolib-onnxruntime.cmake
+@@ -0,0 +1,25 @@
++get_filename_component(xxautolib_install_root "${CMAKE_INSTALL_PREFIX}/../.." ABSOLUTE)
++set(onnxruntime_SOURCE_DIR "${xxautolib_install_root}/onnxruntime/1.28.2")
++set(onnxruntime_include_dir "${onnxruntime_SOURCE_DIR}/include")
++set(onnxruntime_lib_dir "${onnxruntime_SOURCE_DIR}/lib")
++
++add_library(onnxruntime SHARED IMPORTED)
++set_target_properties(onnxruntime PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${onnxruntime_include_dir}")
++set(onnxruntime_required_files "${onnxruntime_include_dir}/onnxruntime_cxx_api.h")
++if(WIN32)
++  set(onnxruntime_library "${onnxruntime_lib_dir}/onnxruntime.dll")
++  set(onnxruntime_implib "${onnxruntime_lib_dir}/onnxruntime.lib")
++  set_target_properties(onnxruntime PROPERTIES IMPORTED_IMPLIB "${onnxruntime_implib}")
++  list(APPEND onnxruntime_required_files "${onnxruntime_implib}")
++else()
++  set(onnxruntime_library "${onnxruntime_lib_dir}/libonnxruntime.so")
++endif()
++set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${onnxruntime_library}")
++list(APPEND onnxruntime_required_files "${onnxruntime_library}")
++
++foreach(onnxruntime_file IN LISTS onnxruntime_required_files)
++  if(NOT EXISTS "${onnxruntime_file}")
++    message(FATAL_ERROR "Missing xxautolib ONNX Runtime 1.28.2 file: ${onnxruntime_file}")
++  endif()
++endforeach()
++message(STATUS "Using xxautolib ONNX Runtime 1.28.2: ${onnxruntime_SOURCE_DIR}")

@@ -1,0 +1,56 @@
+# sherpa-onnx：静态 CPU 语音工具库，提供原生 C++ 接口、TTS 和说话人分离。
+type = "cmake"
+package_platforms = ["windows-x86_64", "linux-x86_64", "linux-aarch64"]
+depends = ["eigen@5.0.1", "onnxruntime@1.28.2"]
+sentinel = "include/sherpa-onnx/csrc/offline-tts.h"
+
+[source]
+GIT_REPOSITORY = "https://github.com/k2-fsa/sherpa-onnx.git"
+GIT_TAG = "38016c6e0622e90bf417c35e8b47e0eb805af417"
+
+[cmake.cache]
+BUILD_SHARED_LIBS = false
+SHERPA_ONNX_ENABLE_TTS = true
+SHERPA_ONNX_ENABLE_SPEAKER_DIARIZATION = true
+SHERPA_ONNX_ENABLE_C_API = false
+SHERPA_ONNX_ENABLE_PYTHON = false
+SHERPA_ONNX_ENABLE_JNI = false
+SHERPA_ONNX_ENABLE_WASM = false
+SHERPA_ONNX_ENABLE_WASM_SPEAKER_DIARIZATION = false
+SHERPA_ONNX_ENABLE_WASM_TTS = false
+SHERPA_ONNX_ENABLE_WASM_FA = false
+SHERPA_ONNX_ENABLE_WASM_ASR = false
+SHERPA_ONNX_ENABLE_WASM_KWS = false
+SHERPA_ONNX_ENABLE_WASM_VAD = false
+SHERPA_ONNX_ENABLE_WASM_VAD_ASR = false
+SHERPA_ONNX_ENABLE_WASM_NODEJS = false
+SHERPA_ONNX_ENABLE_WASM_WEB = false
+SHERPA_ONNX_ENABLE_WASM_SPEECH_ENHANCEMENT = false
+SHERPA_ONNX_ENABLE_PORTAUDIO = false
+SHERPA_ONNX_ENABLE_WEBSOCKET = false
+SHERPA_ONNX_ENABLE_BINARY = false
+SHERPA_ONNX_BUILD_C_API_EXAMPLES = false
+SHERPA_ONNX_ENABLE_TESTS = false
+SHERPA_ONNX_ENABLE_CHECK = false
+SHERPA_ONNX_ENABLE_SANITIZER = false
+SHERPA_ONNX_ENABLE_GPU = false
+SHERPA_ONNX_ENABLE_DIRECTML = false
+SHERPA_ONNX_LINK_D3D = false
+SHERPA_ONNX_ENABLE_RKNN = false
+SHERPA_ONNX_ENABLE_AXERA = false
+SHERPA_ONNX_ENABLE_AXCL = false
+SHERPA_ONNX_ENABLE_ASCEND_NPU = false
+SHERPA_ONNX_ENABLE_QNN = false
+SHERPA_ONNX_ENABLE_SPACEMIT = false
+# 静态 sherpa 保留平台默认的动态 C/C++ 运行库。
+SHERPA_ONNX_USE_STATIC_CRT = false
+SHERPA_ONNX_LINK_LIBSTDCPP_STATICALLY = false
+
+[[patches]]
+file = "use-packaged-eigen.patch"
+
+[[patches]]
+file = "use-packaged-onnxruntime.patch"
+
+[[patches]]
+file = "install-native-sdk.patch"

@@ -1,0 +1,23 @@
+# ONNX Runtime：完整安装 sherpa-onnx 维护者构建的 CPU 共享库归档。
+type = "copy"
+package_platforms = ["windows-x86_64", "linux-x86_64", "linux-aarch64"]
+sentinel = "include/onnxruntime_c_api.h"
+
+[[copy]]
+directories = ["."]
+destination = "."
+
+[platforms.windows-x86_64.source]
+URL = ["https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-win-x64-MD-Release-1.28.2.tar.bz2"]
+URL_HASH = "SHA256=cdb3c68e317db991f85504e0f0ce5959528fba2c240b6c22e93366e80b3d2d58"
+DOWNLOAD_NAME = "onnxruntime-win-x64-MD-Release-1.28.2.tar.bz2"
+
+[platforms.linux-x86_64.source]
+URL = ["https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-linux-x64-glibc2_17-Release-1.28.2.zip"]
+URL_HASH = "SHA256=c4f8994d56191d9d2c92a961b39fe790459f2c5d155f912b239506ea31359534"
+DOWNLOAD_NAME = "onnxruntime-linux-x64-glibc2_17-Release-1.28.2.zip"
+
+[platforms.linux-aarch64.source]
+URL = ["https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-linux-aarch64-glibc2_17-Release-1.28.2.zip"]
+URL_HASH = "SHA256=28083273643f40fa6477ef9d53986fe216304710c4b1c743b217a4effd016339"
+DOWNLOAD_NAME = "onnxruntime-linux-aarch64-glibc2_17-Release-1.28.2.zip"
