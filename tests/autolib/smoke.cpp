@@ -100,6 +100,11 @@ TEST(AutolibPackage, AssertionRuns) { EXPECT_EQ(6 * 7, 42); }
 #ifdef AUTOLIB_TEST_SDL3
 #include <SDL3/SDL.h>
 #endif
+#ifdef AUTOLIB_TEST_SHERPA_ONNX
+#include <string>
+#include <sherpa-onnx/csrc/offline-speaker-diarization.h>
+#include <sherpa-onnx/csrc/offline-tts.h>
+#endif
 #ifdef AUTOLIB_TEST_SPDLOG
 #include <spdlog/details/os.h>
 #include <spdlog/spdlog.h>
@@ -383,6 +388,23 @@ int main()
     SDL_DestroySurface(surface);
     if (!read_pixel || red != 10 || green != 20 || blue != 30)
         return 35;
+#endif
+#ifdef AUTOLIB_TEST_SHERPA_ONNX
+    {
+        using GenerateTts = sherpa_onnx::GeneratedAudio (sherpa_onnx::OfflineTts::*)(
+            const std::string&, const sherpa_onnx::GenerationConfig&,
+            sherpa_onnx::GeneratedAudioCallback) const;
+        using ProcessDiarization = sherpa_onnx::OfflineSpeakerDiarizationResult
+            (sherpa_onnx::OfflineSpeakerDiarization::*)(
+                const sherpa_onnx::OfflineStream*,
+                sherpa_onnx::OfflineSpeakerDiarizationProgressCallback, void*) const;
+
+        // Volatile references retain both link inputs without loading models.
+        GenerateTts volatile generate = &sherpa_onnx::OfflineTts::Generate;
+        ProcessDiarization volatile process = &sherpa_onnx::OfflineSpeakerDiarization::Process;
+        if (generate == nullptr || process == nullptr)
+            return 79;
+    }
 #endif
 #ifdef AUTOLIB_TEST_SPDLOG
     std::ostringstream logged;

@@ -1,0 +1,13 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3a4b54f..fd398c7 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -82,7 +82,7 @@
+   add_compile_definitions(NOMINMAX)
+ endif()
+ 
+-if(NOT BUILD_SHARED_LIBS AND MSVC)
++if(NOT BUILD_SHARED_LIBS AND MSVC AND NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+   # see https://cmake.org/cmake/help/latest/prop_tgt/MSVC_RUNTIME_LIBRARY.html
+   # https://stackoverflow.com/questions/14172856/compile-with-mt-instead-of-md-using-cmake
+   if(MSVC)

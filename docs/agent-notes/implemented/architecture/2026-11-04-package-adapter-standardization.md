@@ -14,7 +14,7 @@ Status: implemented
 
 不引入 GStreamer、libudev 或其他新模块，不升级版本、不恢复 sherpa-onnx。现有 adapter 可以按本设计改变发现方式、删除多余检查并修正旧 sibling 消费接线，不要求保持旧发现行为；公共包身份、版本、所支持的功能和单一公共目标不变。不修改配方来源、编译选项、第三方补丁、根入口、builder、importer、打包引擎或 CI 资格规则。
 
-[当前架构](../../../architecture.md)与[版本化交付设计](../../proposed/architecture/2026-10-29-versioned-artifact-delivery.md)继续拥有安装布局、精确依赖、包头、缓存和消费入口。[分批迁移](../../proposed/architecture/2026-10-28-batch-module-migration.md)、[RSUSB 构建](2026-10-27-librealsense-rsusb.md)和[平台输入迁入](2026-10-20-local-reuse-and-platform-inputs.md)继续拥有来源、构建选项、系统依赖及既有验证；本决定只承接其未覆盖的下游适配。
+[当前架构](../../../architecture.md)与[版本化交付设计](../../proposed/architecture/2026-10-29-versioned-artifact-delivery.md)继续拥有安装布局、精确依赖、包头、缓存和消费入口。[分批迁移](2026-10-28-batch-module-migration.md)、[RSUSB 构建](2026-10-27-librealsense-rsusb.md)和[平台输入迁入](2026-10-20-local-reuse-and-platform-inputs.md)继续拥有来源、构建选项、系统依赖及既有验证；本决定只承接其未覆盖的下游适配。
 
 ### 五类导入方式
 

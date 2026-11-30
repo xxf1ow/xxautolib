@@ -1,0 +1,47 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ce6c966..ce6c966 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -613,6 +613,27 @@ endif()
+ 
+ add_subdirectory(sherpa-onnx)
+ 
++# Keep the directory structure used by native C++ includes.
++install(DIRECTORY sherpa-onnx/csrc DESTINATION include/sherpa-onnx
++  FILES_MATCHING PATTERN "*.h" PATTERN "alsa*.h" EXCLUDE
++  PATTERN "microphone.h" EXCLUDE PATTERN "*websocket*.h" EXCLUDE)
++
++FetchContent_GetProperties(openfst SOURCE_DIR sdk_openfst)
++FetchContent_GetProperties(kaldi_decoder SOURCE_DIR sdk_kaldi_decoder)
++FetchContent_GetProperties(kaldi_hmm_gmm SOURCE_DIR sdk_kaldi_hmm_gmm)
++FetchContent_GetProperties(kaldi_native_fbank SOURCE_DIR sdk_kaldi_native_fbank)
++FetchContent_GetProperties(kaldi_native_io SOURCE_DIR sdk_kaldi_native_io)
++FetchContent_GetProperties(kaldifst SOURCE_DIR sdk_kaldifst)
++FetchContent_GetProperties(simple-sentencepiece SOURCE_DIR sdk_ssentencepiece)
++
++install(DIRECTORY "${sdk_openfst}/src/include/fst" DESTINATION include FILES_MATCHING PATTERN "*.h" PATTERN "windows_defs.inc")
++install(DIRECTORY "${sdk_kaldi_decoder}/kaldi-decoder/csrc" DESTINATION include/kaldi-decoder FILES_MATCHING PATTERN "*.h")
++install(DIRECTORY "${sdk_kaldi_hmm_gmm}/kaldi-hmm-gmm/csrc" DESTINATION include/kaldi-hmm-gmm FILES_MATCHING PATTERN "*.h")
++install(DIRECTORY "${sdk_kaldi_native_fbank}/kaldi-native-fbank/csrc" DESTINATION include/kaldi-native-fbank FILES_MATCHING PATTERN "*.h")
++install(DIRECTORY "${sdk_kaldi_native_io}/kaldi_native_io/csrc" DESTINATION include/kaldi_native_io FILES_MATCHING PATTERN "*.h")
++install(DIRECTORY "${sdk_kaldifst}/kaldifst/csrc" DESTINATION include/kaldifst FILES_MATCHING PATTERN "*.h")
++install(DIRECTORY "${sdk_ssentencepiece}/ssentencepiece/csrc" DESTINATION include/ssentencepiece FILES_MATCHING PATTERN "*.h")
++
+ if(SHERPA_ONNX_ENABLE_C_API AND SHERPA_ONNX_ENABLE_BINARY AND SHERPA_ONNX_BUILD_C_API_EXAMPLES)
+   add_subdirectory(c-api-examples)
+   add_subdirectory(cxx-api-examples)
+@@ -645,10 +666,8 @@ else()
+   configure_file(cmake/sherpa-onnx-shared.pc.in ${PROJECT_BINARY_DIR}/sherpa-onnx.pc @ONLY)
+ endif()
+ 
+-install(
+-  FILES
+-    ${PROJECT_BINARY_DIR}/sherpa-onnx.pc
+-  DESTINATION
+-    .
+-)
++# The upstream pkg-config link list requires the C API library.
++if(SHERPA_ONNX_ENABLE_C_API)
++  install(FILES ${PROJECT_BINARY_DIR}/sherpa-onnx.pc DESTINATION .)
++endif()
+ message(STATUS "CMAKE_CXX_FLAGS: ${CMAKE_CXX_FLAGS}")
