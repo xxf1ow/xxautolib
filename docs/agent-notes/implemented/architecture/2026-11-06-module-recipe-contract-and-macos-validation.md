@@ -264,7 +264,7 @@ RealSense 和 ONNX Runtime 也列入调查与验收，不能仅因当前无 Darw
 
 ### 关联决定与文档归属
 
-本记录部分替代[基础配方设计](2026-10-19-toml-externalproject-zlib.md)、[依赖接线设计](2026-10-20-flann-opencv-dependencies.md)、[模块扩展设计](../../proposed/architecture/2026-10-20-module-expansion.md)和[分批迁移设计](../../proposed/architecture/2026-10-28-batch-module-migration.md)中的字段表达，替代 [CI 系统设计](2026-10-20-ci-system.md)的完整配置镜像与全局 publisher，并扩展[直接消费设计](2026-10-25-direct-install-consumption.md)的通用包资格和 [Darwin 原生设计](2026-11-05-darwin-aarch64-native-build-and-ci.md)的包覆盖范围。
+本记录部分替代[基础配方设计](2026-10-19-toml-externalproject-zlib.md)、[依赖接线设计](2026-10-20-flann-opencv-dependencies.md)、[模块扩展设计](../../proposed/architecture/2026-10-20-module-expansion.md)和[分批迁移设计](2026-10-28-batch-module-migration.md)中的字段表达，替代 [CI 系统设计](2026-10-20-ci-system.md)的完整配置镜像与全局 publisher，并扩展[直接消费设计](2026-10-25-direct-install-consumption.md)的通用包资格和 [Darwin 原生设计](2026-11-05-darwin-aarch64-native-build-and-ci.md)的包覆盖范围。
 
 这些记录仍拥有原生执行、依赖接线、直接消费、数据保护及既有验证理由，属于部分替代，保持 active 并交叉链接，不归档或改写为相反决定。维护时同步更新仍由它们拥有的实现事实，字段细目统一指向字段参考。
 

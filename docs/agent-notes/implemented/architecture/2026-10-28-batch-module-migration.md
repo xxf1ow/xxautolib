@@ -1,16 +1,16 @@
 # Agent Note: 第三方库分批迁移与交付
 
-Status: proposed
+Status: implemented
 
 ## 问题
 
 构建、导入、打包和 CI 基础能力已有闭环，剩余第三方库需要沿用参考配置迁入，形成可消费、可打包的模块。常规模块的配方转换无需逐库设计或新增测试工程；专用构建和复杂依赖则需要留出独立处理边界。
 
-## 方案
+## 决定
 
-参考仓库为 `D:/Work/AutoLibBuilder`。沿用[模块扩展约束](2026-10-20-module-expansion.md)，迁移模块声明、必要补丁、专用文件及导入适配，不修改参考仓库，不重构根 CMake。公共引擎仅将通用包的 queue 专用资格检查改为按声明复制映射核对实际载荷，不增加逐库白名单或新配置字段。
+参考仓库为 `D:/Work/AutoLibBuilder`。沿用[模块扩展约束](../../proposed/architecture/2026-10-20-module-expansion.md)，迁移模块声明、必要补丁、专用文件及导入适配，不修改参考仓库，不重构根 CMake。公共引擎仅将通用包的 queue 专用资格检查改为按声明复制映射核对实际载荷，不增加逐库白名单或新配置字段。
 
-已迁入配方的 adapter 格式、七份缺失适配的补齐及实际消费与搬迁证据由[导入适配决定](../../implemented/architecture/2026-11-04-package-adapter-standardization.md)拥有，其中 ONNX Runtime 的验证适用于 1.24.4。
+已迁入配方的 adapter 格式、七份缺失适配的补齐及实际消费与搬迁证据由[导入适配决定](2026-11-04-package-adapter-standardization.md)拥有，其中 ONNX Runtime 的验证适用于 1.24.4。
 
 ### 范围与阶段
 
@@ -34,7 +34,7 @@ pcl 声明依赖 lz4、flann、boost、eigen、zlib，保留静态 PCL、共享 
 
 ### Eigen 版本与构建接线
 
-PCL 项目使用 `eigen@3.4.0`，sherpa-onnx 项目使用 `eigen@5.0.1`。PCL 对 Eigen3 的版本约束与 Eigen 5 配置不兼容。两个项目各自解析精确闭包，同一次 CMake 配置只允许一个 Eigen 版本。两个 Eigen 版本的[独立真实消费均已验证](../../implemented/architecture/2026-11-04-package-adapter-standardization.md#验证结果)。
+PCL 项目使用 `eigen@3.4.0`，sherpa-onnx 项目使用 `eigen@5.0.1`。PCL 对 Eigen3 的版本约束与 Eigen 5 配置不兼容。两个项目各自解析精确闭包，同一次 CMake 配置只允许一个 Eigen 版本。两个 Eigen 版本的[独立真实消费均已验证](2026-11-04-package-adapter-standardization.md#验证结果)。
 
 `kaldi-native-fbank` 和 `kaldi-hmm-gmm` 通过 sherpa 的 `cmake/eigen.cmake` 查找 Eigen。sherpa 配方在该共用入口使用 xxautolib 安装的 `eigen@5.0.1`。该安装的 `Eigen3Config.cmake` 提供两个子项目共享的 `Eigen3::Eigen`，缺失时停止配置。构建时检查实际 Eigen 头文件路径，包闭包分别核对 sherpa 和 PCL 所选版本。[上游 Eigen 获取逻辑](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.3/cmake/eigen.cmake)
 
@@ -62,21 +62,13 @@ macOS arm64 构建使用独立包的 `libonnxruntime.dylib`。`autolib::sherpa-o
 
 ### 接入与交付
 
-配方字段、通用包资格及 macOS 验收见[统一模块配方字段与 macOS 全包验收](../../implemented/architecture/2026-11-06-module-recipe-contract-and-macos-validation.md)，本记录的模块来源、功能范围及既有验证证据继续有效。
+配方字段、通用包资格及 macOS 验收见[统一模块配方字段与 macOS 全包验收](2026-11-06-module-recipe-contract-and-macos-validation.md)，本记录的模块来源、功能范围及既有验证证据继续有效。
 
-首批及第二批各库使用现有 `src/dependencies/<name>/module.toml` 和同目录 `autolib-import.cmake`。版本、归档摘要、库特定选项及补丁保持参考基线；Git 标签或分支解析为迁移时确认的完整提交，不顺带升级版本或改变功能开关。源码构建、头文件复制、源码子目录、平台覆盖和系统依赖沿用已有能力。第三批 sherpa-onnx 及其 onnxruntime 依赖不适用保留参考版本的约束，升级范围由上文拥有。
+首批及第二批各库使用现有 `src/dependencies/<name>/<version>/module.toml` 和同目录 `autolib-import.cmake`。版本、归档摘要、库特定选项及补丁保持参考基线；Git 标签或分支解析为迁移时确认的完整提交，不顺带升级版本或改变功能开关。源码构建、头文件复制、源码子目录、平台覆盖和系统依赖沿用已有能力。第三批 sherpa-onnx 及其 onnxruntime 依赖不适用保留参考版本的约束，升级范围由上文拥有。
 
-通用交付使用单一 `package_platforms=["any-any"]`，两种安装类型均可声明；copy 核对映射集合和来源字节，两种类型共用目标二进制内容检查。字段细目见[字段参考](../../../subsystems/module-recipes.md)，职责及后续 macOS 验收见[统一模块配方设计](../../implemented/architecture/2026-11-06-module-recipe-contract-and-macos-validation.md)。平台无关性由配方维护者确认，字节核对不代替真实消费。Clipper2 1.5.4 对 GCC 9 使用模块局部补丁：移除其不识别的 `-Wno-c++20-compat`，仅将 Clipper2Z 的 sign-conversion 保留为警告；其他告警仍按上游 `-Werror` 处理，不修改算法或关闭 Z 坐标库。
+通用交付使用单一 `package_platforms=["any-any"]`，两种安装类型均可声明；copy 核对映射集合和来源字节，两种类型共用目标二进制内容检查。字段细目见[字段参考](../../../subsystems/module-recipes.md)，职责及后续 macOS 验收见[统一模块配方设计](2026-11-06-module-recipe-contract-and-macos-validation.md)。平台无关性由配方维护者确认，字节核对不代替真实消费。Clipper2 1.5.4 对 GCC 9 使用模块局部补丁：移除其不识别的 `-Wno-c++20-compat`，仅将 Clipper2Z 的 sign-conversion 保留为警告；其他告警仍按上游 `-Werror` 处理，不修改算法或关闭 Z 坐标库。
 
-每包提供唯一的 `autolib::<name>` 公共目标，封装参考支持的上游组件及实际直接依赖，不回退系统同名包，不在 adapter 下载或构建。WebSocket++ 仅安装头文件，不声明 Boost 或 Asio 包依赖；使用方选择实际后端，Windows adapter 传递系统 `ws2_32`。当前交付规则及验证由[统一模块配方设计](../../implemented/architecture/2026-11-06-module-recipe-contract-and-macos-validation.md)拥有，下文 Boost 闭包证据描述迁移阶段。Asio、cpp-httplib、Taskflow 传递系统 `Threads::Threads`。纯头文件包只有在内容确实平台无关时才使用通用槽位；通用资格本身不禁止依赖，实际声明须与安装及消费需求一致。沿用现有自动发现、打包和 CI 规则，不新增逐库发布编排。
-
-### 执行与授权
-
-实际配置、编译、安装和产物核对统一在 `lxx@192.168.0.109` 的 `/home/lxx/xxautolib` 执行。本机只编辑、检查和传输源码，不执行 C/C++ 或 Go 编译，也不运行会隐式编译工具或 fixture 的本地命令。该机器的安全信任及永久源码传输授权由[开发指南](../../../development.md#远端构建与源码传输授权)拥有。
-
-传输前检查目标目录并保留已有源码修改、安装树和无关数据，不整体复制工作副本或清空目标。第三方输入沿用[先在 Windows 下载校验再传输](../../implemented/process/2026-10-19-repository-foundation.md#验证授权)的规则，不传本仓库 `.git/`、凭据或 Windows 构建产物。缺少系统开发包时先说明实际缺项，不靠关闭参考功能绕过。
-
-书面设计确认后，在当前工作目录创建普通任务分支，将设计作为该分支首个本地提交；后续实现和验证留在同一分支，保留并排除已有无关修改。助手不推送、不触发远端 CI、不上传 Release；全部迁移完成后由用户手动推送并触发 CI 验收。
+每包提供唯一的 `autolib::<name>` 公共目标，封装参考支持的上游组件及实际直接依赖，不回退系统同名包，不在 adapter 下载或构建。WebSocket++ 仅安装头文件，不声明 Boost 或 Asio 包依赖；使用方选择实际后端，Windows adapter 传递系统 `ws2_32`。当前交付规则及验证由[统一模块配方设计](2026-11-06-module-recipe-contract-and-macos-validation.md)拥有，下文 Boost 闭包证据描述迁移阶段。Asio、cpp-httplib、Taskflow 传递系统 `Threads::Threads`。纯头文件包只有在内容确实平台无关时才使用通用槽位；通用资格本身不禁止依赖，实际声明须与安装及消费需求一致。沿用现有自动发现、打包和 CI 规则，不新增逐库发布编排。
 
 ## 备选方案
 
@@ -86,21 +78,9 @@ macOS arm64 构建使用独立包的 `libonnxruntime.dylib`。`autolib::sherpa-o
 
 **在构建时自动切换两套 ONNX Runtime 归档。** 两套归档的摘要不同，需要逐来源校验和维护。每个平台固定一份已核对的预编译包，沿用现有单摘要下载和成品缓存。
 
-## 验收标准
+## 影响
 
-首批 16 库通过普通根入口在 109 机器完成实际构建安装；纯头文件库核对复制或安装结果。核对代表头文件、实际库文件、导出配置和必要运行文件，确认参考配置中的依赖与产物一致。不得只以 configure 成功或 sentinel 命中作为构建证据。
-
-不新增测试代码或测试工程。109 整批编译失败后，经用户确认修复并在原工作目录增量续跑，不额外编译搬迁消费者、不逐库重复编译、不在其他机器复测。使用本次安装结果核对 adapter、依赖闭包和打包内容；公共回归、消费链接及三平台验证留给用户手动触发的 CI。保留简明构建与产物记录，未验证的平台和运行能力如实说明。
-
-首批本地验收后再进入后续阶段。所有范围内模块完成后，向用户交付源码、实际验证结果及遗留限制；三平台 CI 的最终构建、发布和消费验收由用户手动触发，不以 109 机器的结果替代。
-
-第三批在 109 使用普通根入口配置、编译和安装，检查原生 C++ 头文件、TTS 与说话人分离的开关和静态库符号、C/JNI/Python/WASM 产物缺席、Eigen 与 ONNX Runtime 的实际使用路径及两包精确闭包和打包内容。ONNX Runtime 的独立交付检查沿用[预编译包验收约定](../../../testing.md#预编译二进制包免验)。Linux x64 消费者通过既有安装消费 driver 从解包后的产物链接 TTS 和说话人分离符号，并核对实际加载的 ONNX Runtime 路径。四个平台使用真实 GitHub CI 验收，Windows 需核对 `.lib` 和 DLL 同属 `onnxruntime@1.28.2`。验收范围限于构建、链接和不加载模型的运行检查。
-
-## 风险
-
-参考实现可能包含旧安装路径、隐式系统依赖或平台专用步骤；只做完成迁移所需的接口适配。遇到必须改变参考功能、扩展公共引擎或偏离已确认方案的情况，暂停受影响模块并说明最小处理建议，不自行扩大范围。
-
-实际编译及产物核对不覆盖全部运行功能，头文件安装也不证明所有模板或可选后端可用。109 机器的本地验证不代表其他平台通过；这些边界由实际记录和用户 CI 验收共同说明。
+发布验收通过普通构建入口和现有消费测试执行。验收证据覆盖构建、安装、归档及不加载模型的消费检查，范围见各批结果。109 的单平台证据与 GitHub 原生多平台证据分别记录。
 
 ## 首批验证结果
 
@@ -126,13 +106,13 @@ PCL 的十一项消费组件静态库、公开头和 Config 均已核对；Linux
 
 既有 importer 对三个根包返回九包准备闭包，未执行 CMake adapter。builder 打包退出码为 0，日志 `build/stage2-package.log`，输出 `/home/lxx/xxautolib/build/stage2-release/` 含九份 linux-x86_64 归档及宿主 importer。全部归档通过 Zstd 完整性检查；包头、代表静动态库、链接和后端头齐全，PCL Config 的 FLANN 生产前缀在 staging 中改为 sibling 相对位置，importer 与安装工具字节一致。
 
-本阶段不新增测试、不在本机编译、不编译消费者，未验证 adapter 实际加载链接、搬迁运行、Windows 或 Linux aarch64；系统 HWLOC、OpenGL、OpenMP 与 C/C++ 运行环境仍由消费方满足，三平台验收留给用户手动触发 CI。助手未推送、发布或触发 CI。sherpa-onnx 尚未迁入，本记录保留 proposed 状态。
+本阶段不新增测试、不在本机编译、不编译消费者，未验证 adapter 实际加载链接、搬迁运行、Windows 或 Linux aarch64；系统 HWLOC、OpenGL、OpenMP 与 C/C++ 运行环境仍由消费方满足，三平台验收留给用户手动触发 CI。该批在 109 验证时未推送、发布或触发 CI。
 
 ## 第三批暂停状态
 
-基于 sherpa-onnx v2.0.1 的草稿曾在 109 完成根配置，退出码为 0，首次构建退出码为 2。日志为 `build/stage3-configure.log` 与 `build/stage3-build.log`。失败发生在 sherpa 子配置阶段，额外许可证规则把 json、kissfft 的 `LICENSES` 目录交给 `install(FILES)`，尚未进入 sherpa C++ 编译。恢复范围仅保留必要安装适配，省略该额外规则。
+基于 sherpa-onnx v2.0.1 的草稿曾在 109 完成根配置，退出码为 0，首次构建退出码为 2。日志为 `build/stage3-configure.log` 与 `build/stage3-build.log`。失败发生在 sherpa 子配置阶段，额外许可证规则把 json、kissfft 的 `LICENSES` 目录交给 `install(FILES)`，尚未进入 sherpa C++ 编译。v2.0.3 配方只保留必要安装适配。
 
-sherpa 配方、补丁、导入适配及 onnxruntime 升级草稿均未完成安装、消费和打包验收。五个草稿文件曾备份至本地忽略目录 `.superpowers/sherpa-paused-draft/` 并移出模块发现范围。若能取得草稿，复用前按本记录核对；109 当时留下的源码和产物不作为新版本的验收证据。
+sherpa 配方、补丁、导入适配及 onnxruntime 升级草稿均未完成安装、消费和打包验收。五个草稿文件曾备份至本地忽略目录 `.superpowers/sherpa-paused-draft/` 并移出模块发现范围。该草稿及当时的 109 产物没有计入新版验收。
 
 ## 第三批 Linux x64 验证结果
 
@@ -149,3 +129,5 @@ importer 准备的精确闭包为 `eigen@5.0.1`、`onnxruntime@1.28.2`、`sherpa
 [全平台运行](https://github.com/xxf1ow/xxautolib/actions/runs/46274165156) 的源码提交为 `3c54cb6e81b46dbddea7a789a65399e4ef2212f7`。第一次运行中 Windows x64、Linux x64 和 Linux arm64 的实际构建与消费检查通过，Darwin 在准备工具时因 Go 下载 DNS 故障失败。同一提交的第二次运行整体通过，三个支持平台复用已验证的 `sherpa-onnx@2.0.3`、`onnxruntime@1.28.2` 成品。Darwin 作业通过工具准备和平台过滤检查。
 
 [加入 macOS arm64 的全平台运行](https://github.com/xxf1ow/xxautolib/actions/runs/46280435100) 在源码提交 `88aceddebe615f9e31951897e927a04c6d393767` 上通过。macOS arm64 实际构建并验证 `sherpa-onnx@2.0.3` 和 `onnxruntime@1.28.2`，两个归档均已入库。sherpa 消费者链接精确版本的 `libonnxruntime.dylib` 和 Apple `Foundation`，CTest 通过 1/1。
+
+[Gitee 同步](https://github.com/xxf1ow/xxautolib/actions/runs/46281615641)成功，两个包在四个平台的八个归档均已上传并提交发布元数据。

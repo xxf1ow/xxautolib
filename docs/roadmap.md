@@ -24,7 +24,7 @@
 
 待实施：增加轻量回归CI，复用现有Go测试、vet及独立发布单元测试；不持有发布凭据、不修改Release、不重编全部第三方库。完成标志是代码检查自动运行、失败可见且不触发发布；触发条件与平台范围在实施前确认。
 
-待实施：Microsoft 恢复 `onnxruntime@1.28.2` 官方 CPU 归档的公开下载后，核对各目标归档的来源、SHA-256、布局与消费兼容性，将其设为配方来源并重新验证产物。当前第三批每个平台固定一份维护者归档，原因见[来源决定](agent-notes/proposed/architecture/2026-10-28-batch-module-migration.md#onnx-runtime-1282-来源)。
+待实施：Microsoft 恢复 `onnxruntime@1.28.2` 官方 CPU 归档的公开下载后，核对各目标归档的来源、SHA-256、布局与消费兼容性，将其设为配方来源并重新验证产物。当前第三批每个平台固定一份维护者归档，原因见[来源决定](agent-notes/implemented/architecture/2026-10-28-batch-module-migration.md#onnx-runtime-1282-来源)。
 
 编写步骤见[模块技能参考](../.agents/skills/add-third-party-module/references/adapter-baselines.md)，平台与消费范围见[配方与 macOS 验收](agent-notes/implemented/architecture/2026-11-06-module-recipe-contract-and-macos-validation.md#验证结果)及[导入适配记录](agent-notes/implemented/architecture/2026-11-04-package-adapter-standardization.md#验证结果)。
 
@@ -53,10 +53,10 @@
 | --- | --- | --- |
 | 已验证 | zlib、queue、freetype、lz4、onnxruntime、flann、harfbuzz、opencv | Windows x64、Linux aarch64 本地构建或复制安装通过，不追加下游交付要求；保留系统可选依赖边界。 |
 | 已接入的 RSUSB 依赖链 | librealsense、libusb、nlohmann | Windows x64/v143、Linux aarch64 本地安装及无相机检查通过；具备 adapter，Linux x86_64 公共入口消费与搬迁通过，不表示实机取流验收。构建依据见[RSUSB 决定](agent-notes/implemented/architecture/2026-10-27-librealsense-rsusb.md)。 |
-| 首批常规迁移 | asio、clipper2、cpp-httplib、eigen、expected、gtest、libzmq、nativefiledialog-extended、portaudio、pybind11、sdl3、spdlog、taskflow、websocketpp、yaml-cpp、boost | 配方及导入适配已迁入；历史安装与打包证据见[分批迁移记录](agent-notes/proposed/architecture/2026-10-28-batch-module-migration.md#首批验证结果)。 |
-| 第二批迁移 | oneTBB、imgui、pcl | 配方及导入适配已迁入；历史整批构建安装证据见[第二批验证结果](agent-notes/proposed/architecture/2026-10-28-batch-module-migration.md#第二批验证结果)。 |
+| 首批常规迁移 | asio、clipper2、cpp-httplib、eigen、expected、gtest、libzmq、nativefiledialog-extended、portaudio、pybind11、sdl3、spdlog、taskflow、websocketpp、yaml-cpp、boost | 配方及导入适配已迁入；历史安装与打包证据见[分批迁移记录](agent-notes/implemented/architecture/2026-10-28-batch-module-migration.md#首批验证结果)。 |
+| 第二批迁移 | oneTBB、imgui、pcl | 配方及导入适配已迁入；历史整批构建安装证据见[第二批验证结果](agent-notes/implemented/architecture/2026-10-28-batch-module-migration.md#第二批验证结果)。 |
 | 新增 ViSP | visp 3.7.0 | Config、Darwin 适配及消费搬迁已验，见[专项结果](agent-notes/implemented/architecture/2026-11-06-module-recipe-contract-and-macos-validation.md#visp-专项验收)。 |
-| 第三批迁移 | `onnxruntime@1.28.2`、`sherpa-onnx@2.0.3` | [四个平台的真实 CI 通过](agent-notes/proposed/architecture/2026-10-28-batch-module-migration.md#第三批-github-ci-验证结果)。 |
+| 第三批迁移 | `onnxruntime@1.28.2`、`sherpa-onnx@2.0.3` | [四个平台的真实 CI 通过](agent-notes/implemented/architecture/2026-10-28-batch-module-migration.md#第三批-github-ci-验证结果)。 |
 | 明确排除 | fastdeploy、nndeploy、ftxui、logo、mysql、gtsam、lastools | 不迁入，不列为待迁候选。 |
 
 ## 保留的范围限制
