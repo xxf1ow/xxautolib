@@ -18,7 +18,12 @@ string(STRIP "${runtime_id}" runtime_id)
 
 add_library(visp::openmp INTERFACE IMPORTED GLOBAL)
 set_property(TARGET visp::openmp PROPERTY INTERFACE_LINK_LIBRARIES OpenMP::OpenMP_CXX)
+get_filename_component(opencv_libdir "${OpenCV_DIR}/../.." ABSOLUTE)
+file(RELATIVE_PATH opencv_rpath "${CMAKE_INSTALL_PREFIX}/lib" "${opencv_libdir}")
 foreach(target IN LISTS VISP_MODULES_BUILD)
+    set_target_properties(${target} PROPERTIES
+        INSTALL_RPATH "@loader_path;@loader_path/${opencv_rpath}"
+        INSTALL_RPATH_USE_LINK_PATH FALSE)
     get_target_property(links ${target} INTERFACE_LINK_LIBRARIES)
     if(links)
         list(TRANSFORM links REPLACE "^${runtime}$" "visp::openmp")

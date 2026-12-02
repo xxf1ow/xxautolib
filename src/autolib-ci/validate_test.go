@@ -155,10 +155,10 @@ func TestCIGStreamerMediaSelection(t *testing.T) {
 		modules     []string
 		opencv, gst bool
 	}{
-		{"GStreamer root", []string{"gstreamer@1.28.9"}, []string{"ffmpeg@8.1.3", "gstreamer@1.28.9"}, false, true},
-		{"OpenCV root", []string{"opencv@4.14.0"}, []string{"ffmpeg@8.1.3", "opencv@4.14.0"}, true, false},
-		{"both roots", []string{"gstreamer@1.28.9", "opencv@4.14.0"}, []string{"ffmpeg@8.1.3", "gstreamer@1.28.9", "opencv@4.14.0"}, true, true},
-		{"dependency only", []string{"visp@3.7.0"}, []string{"ffmpeg@8.1.3", "gstreamer@1.28.9", "visp@3.7.0"}, false, false},
+		{"GStreamer root", []string{"gstreamer@1.28.9"}, []string{"ffmpeg@8.1.4", "gstreamer@1.28.9"}, false, true},
+		{"OpenCV root", []string{"opencv@4.14.0"}, []string{"ffmpeg@8.1.4", "opencv@4.14.0"}, true, false},
+		{"both roots", []string{"gstreamer@1.28.9", "opencv@4.14.0"}, []string{"ffmpeg@8.1.4", "gstreamer@1.28.9", "opencv@4.14.0"}, true, true},
+		{"dependency only", []string{"visp@3.7.0"}, []string{"ffmpeg@8.1.4", "gstreamer@1.28.9", "visp@3.7.0"}, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			opencv, gstreamer := ciMediaRoots(ciValidationOptions{RootPackages: tc.roots, Modules: tc.modules})
@@ -284,7 +284,7 @@ func TestCIWindowsIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	context := ciProductionContext{OS: "windows", Arch: "x86_64", Generator: config.Production.Windows.Generator, Platform: config.Production.Windows.Platform, Toolset: "v142,host=x64", Configuration: config.Production.Common.Configuration, Runtime: config.Production.Windows.Runtime, MultiConfig: true, CMakeDefaults: config.Production.Common.CMakeDefaults}
+	context := ciProductionContext{OS: "windows", Arch: "x86_64", Generator: config.Production.Windows.Generator, Platform: config.Production.Windows.Platform, Toolset: "v143,host=x64", Configuration: config.Production.Common.Configuration, Runtime: config.Production.Windows.Runtime, MultiConfig: true, CMakeDefaults: config.Production.Common.CMakeDefaults}
 	if err := validateCIProductionIdentity(context, config); err == nil || !strings.Contains(strings.ToLower(err.Error()), "configuration") {
 		t.Fatalf("accepted a CI consumer identity that differs from ci-tools.json: %v", err)
 	}

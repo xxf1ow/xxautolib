@@ -7,6 +7,8 @@ set(ffmpeg_options
     "--prefix=${CMAKE_INSTALL_PREFIX}"
     --enable-shared --disable-static --disable-autodetect
     --enable-network --enable-demuxer=rtsp
+    # MSVC v142 优化 SANM 解码器会长时间停滞，交付的媒体功能无需该解码器。
+    --disable-decoder=sanm
     --disable-avdevice --enable-avfilter --disable-programs --disable-doc --disable-debug)
 if(WIN32)
     find_program(ffmpeg_shell NAMES bash PATHS "$ENV{FFMPEG_MSYS2_ROOT}/usr/bin" REQUIRED NO_DEFAULT_PATH)

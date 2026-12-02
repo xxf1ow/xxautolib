@@ -182,8 +182,8 @@ func validateCIProductionIdentity(c ciProductionContext, environment ciEnvironme
 		return fmt.Errorf("CI consumer configuration %q does not match production configuration %q", c.Configuration, common.Configuration)
 	}
 	expected := common.CMakeDefaults
-	if c.OS == "darwin" {
-		native, err := ciProductionForPlatform("darwin-aarch64", environment)
+	if c.OS == "darwin" || c.OS == "windows" {
+		native, err := ciProductionForPlatform(c.OS+"-"+c.Arch, environment)
 		if err != nil {
 			return err
 		}

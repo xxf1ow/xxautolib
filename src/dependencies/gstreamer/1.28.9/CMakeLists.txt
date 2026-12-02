@@ -18,6 +18,15 @@ set(args
     --make "${CMAKE_MAKE_PROGRAM}"
     --cc "${CMAKE_C_COMPILER}"
     --cxx "${CMAKE_CXX_COMPILER}")
+if(WIN32)
+    if(CMAKE_VS_PLATFORM_TOOLSET)
+        list(APPEND args --msvc-toolset "${CMAKE_VS_PLATFORM_TOOLSET}")
+    endif()
+    if(CMAKE_GENERATOR_INSTANCE)
+        string(REGEX REPLACE ",.*$" "" vs_instance "${CMAKE_GENERATOR_INSTANCE}")
+        list(APPEND args --vs-instance "${vs_instance}")
+    endif()
+endif()
 if(GSTREAMER_BINUTILS_SOURCE)
     list(APPEND args --binutils "${GSTREAMER_BINUTILS_SOURCE}")
 endif()

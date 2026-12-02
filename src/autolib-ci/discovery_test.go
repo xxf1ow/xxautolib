@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -50,6 +51,39 @@ func discoveryVersion(t *testing.T, root, name, version string, adapter bool, de
 	writeCIFixture(t, root, "src/dependencies/"+name+"/"+version+"/module.toml", declaration)
 	if adapter {
 		writeCIFixture(t, root, "src/dependencies/"+name+"/"+version+"/autolib-import.cmake", "message(FATAL_ERROR \"planning must not execute adapters\")\n")
+	}
+}
+
+func TestCIPlanWindowsModuleOverride(t *testing.T) {
+	builder, root := discoveryBuilder(t), discoveryRoot(t)
+	discoveryModule(t, root, "media", true, "")
+	discoveryModule(t, root, "other", true, "")
+	output := filepath.Join(root, "plan.json")
+	var stdout, stderr bytes.Buffer
+	args := []string{"plan", "--source-root", root, "--builder-file", builder, "--output", output,
+		"--platforms", "all", "--modules", "media", "--windows-modules", "all"}
+	if code := run(args, &stdout, &stderr); code != 0 {
+		t.Fatalf("plan command failed: %s", stderr.String())
+	}
+	data, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan ciPlan
+	if err := json.Unmarshal(data, &plan); err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Platforms) != 4 {
+		t.Fatalf("expected four platforms: %+v", plan.Platforms)
+	}
+	for _, platform := range plan.Platforms {
+		want := []string{"media@1.0"}
+		if platform.ID == "windows-x86_64" {
+			want = append(want, "other@1.0")
+		}
+		if !reflect.DeepEqual(platform.Roots, want) {
+			t.Errorf("%s roots = %v, want %v", platform.ID, platform.Roots, want)
+		}
 	}
 }
 

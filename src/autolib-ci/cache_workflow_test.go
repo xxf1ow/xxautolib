@@ -18,6 +18,11 @@ func TestCICacheWorkflow(t *testing.T) {
 	if workflowField(t, inputs, "type") != "boolean" || workflowField(t, inputs, "default") != "false" {
 		t.Fatal("strict dependency restore must be opt-in")
 	}
+	workspaceSelection := workflowSection(t, plan, "      - name: Plan selected work")
+	if !strings.Contains(workspaceSelection, "SELECTED_WINDOWS_MODULES: ${{ inputs.windows_modules }}") ||
+		!strings.Contains(workspaceSelection, `--windows-modules "$SELECTED_WINDOWS_MODULES"`) {
+		t.Fatal("Windows module override does not reach the shared plan")
+	}
 	prepare := workflowSection(t, plan, "      - name: Prepare persistent cache")
 	if !strings.Contains(prepare, "REQUIRE_CACHED_DEPENDENCIES: ${{ inputs.require_cached_dependencies }}") || !strings.Contains(prepare, `--require-cached-dependencies="$REQUIRE_CACHED_DEPENDENCIES"`) {
 		t.Fatal("cache preparation does not receive the strict dependency option")
@@ -60,6 +65,13 @@ func TestCICacheWorkflow(t *testing.T) {
 		if strings.Contains(environment, "        env:") || strings.Contains(environment, "GITHUB_TOKEN:") || strings.Contains(environment, "GITEE_TOKEN:") {
 			t.Fatal("tool bootstrap received cache credential")
 		}
+	}
+	windows := workflowSection(t, document, "  windows:")
+	download := workflowSection(t, windows, "      - name: Verify published Windows packages")
+	if !strings.Contains(download, "inputs.windows_download_modules") ||
+		!strings.Contains(download, "tests/autolib/run-github.cmake") ||
+		!strings.Contains(download, "-DGENERATOR_TOOLSET=") {
+		t.Fatal("published Windows verification must use the real download driver and toolset")
 	}
 	for _, forbidden := range []string{"ci-package-", "transport.tar", "continue-on-error:"} {
 		if strings.Contains(document, forbidden) {

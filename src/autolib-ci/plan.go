@@ -23,21 +23,18 @@ func planCI(ctx context.Context, o ciPlanOptions) (ciPlan, error) {
 	if err != nil {
 		return ciPlan{}, err
 	}
-	moduleSelection := o.Modules
-	toolOnly := moduleSelection == nil || *moduleSelection == ""
-	selected := []string{}
-	if !toolOnly && *moduleSelection != "all" {
-		for _, value := range strings.Split(*moduleSelection, ",") {
-			request := strings.TrimSpace(value)
-			if request == "" {
-				return ciPlan{}, fmt.Errorf("module contains an empty item")
-			}
-			if strings.EqualFold(request, "all") || strings.Split(request, "@")[0] == "autolib-importer" {
-				return ciPlan{}, fmt.Errorf("invalid module selection %q; use exactly all or a library list", *moduleSelection)
-			}
-			if !slices.Contains(selected, request) {
-				selected = append(selected, request)
-			}
+	toolOnly, selected, err := ciModuleSelection(o.Modules)
+	if err != nil {
+		return ciPlan{}, err
+	}
+	windowsToolOnly, windowsSelected := toolOnly, selected
+	if o.WindowsModules != nil {
+		if !slices.Contains(platforms, "windows-x86_64") {
+			return ciPlan{}, fmt.Errorf("windows-modules requires selecting windows-x86_64")
+		}
+		windowsToolOnly, windowsSelected, err = ciModuleSelection(o.WindowsModules)
+		if err != nil {
+			return ciPlan{}, fmt.Errorf("windows-modules: %w", err)
 		}
 	}
 	plan := ciPlan{Platforms: []ciPlatformPlan{}, RequestedModules: []string{}, Publishers: map[string]string{}}
@@ -47,8 +44,12 @@ func planCI(ctx context.Context, o ciPlanOptions) (ciPlan, error) {
 			return ciPlan{}, err
 		}
 		description := moduleDescription{SystemName: systemName, Architecture: architecture, Roots: []string{}, RequestedRoots: []string{}, FilteredRoots: []filteredRoot{}, FailedRoots: []failedRoot{}, Modules: []describedModule{}, GoModuleFiles: []string{}, BuilderFiles: []string{}}
-		if !toolOnly {
-			description, err = readModuleDescription(ctx, o.BuilderFile, o.SourceRoot, systemName, architecture, selected)
+		platformToolOnly, platformSelected := toolOnly, selected
+		if platform == "windows-x86_64" {
+			platformToolOnly, platformSelected = windowsToolOnly, windowsSelected
+		}
+		if !platformToolOnly {
+			description, err = readModuleDescription(ctx, o.BuilderFile, o.SourceRoot, systemName, architecture, platformSelected)
 			if err != nil {
 				return ciPlan{}, fmt.Errorf("platform %s: %w", platform, err)
 			}
@@ -77,6 +78,29 @@ func planCI(ctx context.Context, o ciPlanOptions) (ciPlan, error) {
 	}
 	plan.Publishers = ciPublishers(plan.Platforms)
 	return plan, nil
+}
+
+func ciModuleSelection(value *string) (bool, []string, error) {
+	if value == nil || *value == "" {
+		return true, nil, nil
+	}
+	if *value == "all" {
+		return false, nil, nil
+	}
+	selected := []string{}
+	for _, item := range strings.Split(*value, ",") {
+		request := strings.TrimSpace(item)
+		if request == "" {
+			return false, nil, fmt.Errorf("module contains an empty item")
+		}
+		if strings.EqualFold(request, "all") || strings.Split(request, "@")[0] == "autolib-importer" {
+			return false, nil, fmt.Errorf("invalid module selection %q; use exactly all or a library list", *value)
+		}
+		if !slices.Contains(selected, request) {
+			selected = append(selected, request)
+		}
+	}
+	return false, selected, nil
 }
 
 func readableCIAdapter(file string) (bool, error) {

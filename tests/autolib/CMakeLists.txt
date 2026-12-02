@@ -7,7 +7,7 @@ if(NOT MODULES)
     set(MODULES queue lz4 flann)
 endif()
 set(module_names "")
-set(smoke_modules queue lz4 flann eigen ffmpeg freetype gstreamer harfbuzz libusb nlohmann opencv librealsense
+set(smoke_modules queue lz4 flann eigen ffmpeg freetype gstreamer harfbuzz libusb nlohmann opencv librealsense onnxruntime
     asio clipper2 cpp-httplib expected gtest libzmq nativefiledialog-extended oneTBB portaudio pybind11 ruckig sdl3 sherpa-onnx spdlog taskflow yaml-cpp zlib
     boost websocketpp imgui pcl visp)
 foreach(ref IN LISTS MODULES)
@@ -15,7 +15,7 @@ foreach(ref IN LISTS MODULES)
         message(FATAL_ERROR "invalid consumer module ${ref}")
     endif()
     set(name "${CMAKE_MATCH_1}")
-    if(name STREQUAL "onnxruntime")
+    if(name STREQUAL "onnxruntime" AND NOT WIN32)
         message(STATUS "ONNX Runtime upstream precompiled package: API smoke exempt; installation and import checks remain enabled")
         continue()
     endif()
@@ -68,6 +68,16 @@ if(WIN32)
     endif()
     if(librealsense IN_LIST module_names)
         target_compile_definitions(autolib_smoke PRIVATE "AUTOLIB_LIBREALSENSE_DLL=L\"$<TARGET_FILE_NAME:realsense2::realsense2>\"")
+    endif()
+    if(onnxruntime IN_LIST module_names)
+        # Windows searches System32 before PATH. Stage the selected DLL beside the smoke executable.
+        target_compile_definitions(autolib_smoke PRIVATE ORT_DLL_IMPORT
+            "AUTOLIB_EXPECT_ONNXRUNTIME_ROOT=\"$<TARGET_FILE_DIR:autolib_smoke>\"")
+        add_custom_command(TARGET autolib_smoke POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${AUTOLIB_PACKAGE_DIR_onnxruntime}/lib/onnxruntime.dll"
+                "$<TARGET_FILE_DIR:autolib_smoke>/onnxruntime.dll"
+            VERBATIM)
     endif()
 endif()
 if(eigen IN_LIST module_names)

@@ -37,8 +37,8 @@ type describedModule struct {
 }
 
 type ciPlanOptions struct {
-	SourceRoot, BuilderFile string
-	Platforms, Modules      *string
+	SourceRoot, BuilderFile            string
+	Platforms, Modules, WindowsModules *string
 }
 
 type ciPlatformPlan struct {

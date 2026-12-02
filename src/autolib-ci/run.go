@@ -416,6 +416,9 @@ func ciProductionForPlatform(platform string, config ciEnvironmentConfig) (ciPro
 	if c.OS == "windows" {
 		w := config.Production.Windows
 		c.Generator, c.Platform, c.Toolset, c.Runtime, c.MultiConfig = w.Generator, w.Platform, w.Toolset, w.Runtime, true
+		if instance := os.Getenv("AUTOLIB_WINDOWS_VS_INSTANCE"); instance != "" {
+			c.CMakeDefaults["CMAKE_GENERATOR_INSTANCE"] = instance
+		}
 	} else if c.OS == "darwin" {
 		if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
 			return ciProductionContext{}, fmt.Errorf("Darwin CI requires native darwin-arm64 host")

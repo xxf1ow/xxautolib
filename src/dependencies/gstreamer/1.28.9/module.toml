@@ -1,7 +1,7 @@
 # GStreamer：构建项目内可搬迁的媒体开发库、工具和插件。
 type = "cmake"
 package_platforms = ["linux-x86_64", "linux-aarch64", "windows-x86_64", "darwin-aarch64"]
-depends = ["ffmpeg@8.1.3"]
+depends = ["ffmpeg@8.1.4"]
 pkgconfig_dir = "lib/pkgconfig"
 
 [system_dependencies]

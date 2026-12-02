@@ -42,6 +42,54 @@ $cmakeCommand = Join-Path $cmakeDir 'bin/cmake.exe'
 $cmakeVersion = & $cmakeCommand --version | Select-Object -First 1
 if ($cmakeVersion -ne "cmake version $($configDocument.cmake.version)") { throw "CMake version does not match configuration: $cmakeVersion" }
 
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+$vsRoot = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.ComponentGroup.VC.Tools.142.x86.x64 -property installationPath
+if ($LASTEXITCODE -ne 0 -or -not $vsRoot) { throw 'Windows CI requires Visual Studio 2022 with v142 x64 C++ tools.' }
+$vcvars = Join-Path $vsRoot 'VC/Auxiliary/Build/vcvarsall.bat'
+$bootstrap = Join-Path $tools 'autolib-msvc.cmd'
+Set-Content -LiteralPath $bootstrap -Encoding Ascii -Value @(
+    '@echo off'
+    ('call "{0}" amd64 -vcvars_ver=14.29' -f $vcvars)
+    'if errorlevel 1 exit /b %errorlevel%'
+    'set'
+)
+Push-Location -LiteralPath $tools
+try {
+    $compilerEnvironment = & cmd.exe /d /c autolib-msvc.cmd
+    if ($LASTEXITCODE -ne 0) { throw 'Could not initialize MSVC v142 (14.29) x64.' }
+} finally {
+    Pop-Location
+}
+$values = @{}
+foreach ($line in $compilerEnvironment) {
+    if ($line -match '^(INCLUDE|LIB|LIBPATH|PATH|VCToolsInstallDir|VCToolsVersion|VSINSTALLDIR)=(.+)$') {
+        $values[$matches[1]] = $matches[2]
+    }
+}
+foreach ($key in @('INCLUDE', 'LIB', 'LIBPATH', 'PATH', 'VCToolsInstallDir', 'VCToolsVersion', 'VSINSTALLDIR')) {
+    if (-not $values[$key]) { throw "MSVC environment did not set $key." }
+}
+$cl = Join-Path $values['VCToolsInstallDir'] 'bin/Hostx64/x64/cl.exe'
+$clBanner = (& $cl '/?' 2>&1 | Out-String)
+$clVersion = [regex]::Match($clBanner, '\b[0-9]{2}\.[0-9]{2}\.[0-9]+(?:\.[0-9]+)?\b').Value
+if ($values['VCToolsVersion'] -notmatch '^14\.29\.' -or $clVersion -notmatch '^19\.29\.') {
+    throw "Expected MSVC 19.29.x. Detected cl.exe $clVersion and toolset $($values['VCToolsVersion']) at $cl."
+}
+[Console]::Error.WriteLine("Windows CI compiler: MSVC $clVersion ($cl)")
+if ($env:GITHUB_ENV) {
+    foreach ($key in @('INCLUDE', 'LIB', 'LIBPATH', 'VCToolsInstallDir', 'VCToolsVersion', 'VSINSTALLDIR')) {
+        Add-Content -LiteralPath $env:GITHUB_ENV -Value "$key=$($values[$key])"
+    }
+    Add-Content -LiteralPath $env:GITHUB_ENV -Value "AUTOLIB_WINDOWS_VS_INSTANCE=$vsRoot"
+}
+if ($env:GITHUB_PATH) {
+    $compilerDir = Split-Path -Parent $cl
+    $nativeTools = @($values['PATH'] -split ';' | Where-Object { $_ -and $_ -ne $compilerDir -and $_ -notin ($env:PATH -split ';') })
+    [array]::Reverse($nativeTools)
+    foreach ($directory in $nativeTools) { Add-Content -LiteralPath $env:GITHUB_PATH -Value $directory }
+    Add-Content -LiteralPath $env:GITHUB_PATH -Value $compilerDir
+}
+
 if (@($platformPlan[0].description.modules | Where-Object name -eq 'ffmpeg').Count -gt 0) {
     $msysRoot = Join-Path $env:SystemDrive 'msys64'
     $bash = Join-Path $msysRoot 'usr/bin/bash.exe'
@@ -52,43 +100,7 @@ if (@($platformPlan[0].description.modules | Where-Object name -eq 'ffmpeg').Cou
         if ($LASTEXITCODE -ne 0) { throw 'MSYS2 GNU Make installation failed.' }
     }
     if (-not (Test-Path -LiteralPath $make)) { throw 'MSYS2 did not provide GNU Make.' }
-
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-    $vsRoot = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-    if ($LASTEXITCODE -ne 0 -or -not $vsRoot) { throw 'FFmpeg requires Visual Studio 2022 C++ tools.' }
-    $vsDevCmd = Join-Path $vsRoot 'Common7/Tools/VsDevCmd.bat'
-    $bootstrap = Join-Path $tools 'ffmpeg-msvc.cmd'
-    Set-Content -LiteralPath $bootstrap -Encoding Ascii -Value @(
-        '@echo off'
-        ('call "{0}" -no_logo -arch=x64 -host_arch=x64' -f $vsDevCmd)
-        'if errorlevel 1 exit /b %errorlevel%'
-        'set'
-    )
-    Push-Location -LiteralPath $tools
-    try {
-        $compilerEnvironment = & cmd.exe /d /c ffmpeg-msvc.cmd
-        if ($LASTEXITCODE -ne 0) { throw 'Could not initialize MSVC x64 for FFmpeg.' }
-    } finally {
-        Pop-Location
-    }
-    $values = @{}
-    foreach ($line in $compilerEnvironment) {
-        if ($line -match '^(INCLUDE|LIB|LIBPATH|PATH)=(.+)$') { $values[$Matches[1]] = $Matches[2] }
-    }
-    foreach ($key in @('INCLUDE', 'LIB', 'LIBPATH', 'PATH')) {
-        if (-not $values[$key]) { throw "MSVC environment did not set $key." }
-    }
-    if ($env:GITHUB_ENV) {
-        Add-Content -LiteralPath $env:GITHUB_ENV -Value "FFMPEG_MSYS2_ROOT=$msysRoot"
-        foreach ($key in @('INCLUDE', 'LIB', 'LIBPATH')) {
-            Add-Content -LiteralPath $env:GITHUB_ENV -Value "$key=$($values[$key])"
-        }
-    }
-    if ($env:GITHUB_PATH) {
-        $nativeTools = @($values['PATH'] -split ';' | Where-Object { $_ -and $_ -notin ($env:PATH -split ';') })
-        [array]::Reverse($nativeTools)
-        foreach ($directory in $nativeTools) { Add-Content -LiteralPath $env:GITHUB_PATH -Value $directory }
-    }
+    if ($env:GITHUB_ENV) { Add-Content -LiteralPath $env:GITHUB_ENV -Value "FFMPEG_MSYS2_ROOT=$msysRoot" }
 }
 
 $goSdkScript = Join-Path $repoRoot 'src/autolib-builder/go-sdk.cmake'

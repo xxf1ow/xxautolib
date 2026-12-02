@@ -8,10 +8,10 @@ sentinel = "include/onnxruntime_c_api.h"
 directories = ["."]
 destination = "."
 
-[platforms.windows-x86_64.source]
-URL = ["https://github.com/microsoft/onnxruntime/releases/download/v1.24.4/onnxruntime-win-x64-1.24.4.zip"]
-URL_HASH = "SHA256=d2319fddfb6ea4db99ccc4b60c85c517bcd855721f5daa6a06d40d7cb2ee2357"
-DOWNLOAD_NAME = "onnxruntime-win-x64-1.24.4.zip"
+[platforms.windows-x86_64.source] # sherpa-onnx 维护者交付的 x64 /MD CPU 共享库。
+URL = ["https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.24.4/onnxruntime-win-x64-MD-Release-1.24.4.tar.bz2"]
+URL_HASH = "SHA256=4e7a8342a3de35b3ab7c034ef18ca3e5b3dcff9b4bcd8188e12ac30b30f3adca"
+DOWNLOAD_NAME = "onnxruntime-win-x64-MD-Release-1.24.4.tar.bz2"
 
 [platforms.linux-x86_64.source]
 URL = ["https://github.com/microsoft/onnxruntime/releases/download/v1.24.4/onnxruntime-linux-x64-1.24.4.tgz"]

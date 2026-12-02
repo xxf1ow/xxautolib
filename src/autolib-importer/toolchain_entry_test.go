@@ -58,11 +58,11 @@ autolib_import(TARGET consumer INTERFACE demo)
 			name, language, setup string
 			want                  []string
 		}{
-			{"MSVC C too old", "C", "set(CMAKE_C_COMPILER_ID MSVC)\nset(CMAKE_C_COMPILER_VERSION 19.43.10000)", []string{"MSVC", "19.43.10000", "19.44", "17.14"}},
-			{"MSVC C++ exact", "CXX", "set(CMAKE_CXX_COMPILER_ID MSVC)\nset(CMAKE_CXX_COMPILER_VERSION 19.44)", nil},
+			{"MSVC C too old", "C", "set(CMAKE_C_COMPILER_ID MSVC)\nset(CMAKE_C_COMPILER_VERSION 19.28.10000)", []string{"MSVC", "19.28.10000", "19.29", "16.11"}},
+			{"MSVC C++ exact", "CXX", "set(CMAKE_CXX_COMPILER_ID MSVC)\nset(CMAKE_CXX_COMPILER_VERSION 19.29)", nil},
 			{"MSVC C++ newer", "CXX", "set(CMAKE_CXX_COMPILER_ID MSVC)\nset(CMAKE_CXX_COMPILER_VERSION 19.50)", nil},
-			{"Clang with old MSVC ABI", "CXX", "set(CMAKE_CXX_COMPILER_ID Clang)\nset(CMAKE_CXX_SIMULATE_ID MSVC)\nset(CMAKE_CXX_SIMULATE_VERSION 19.43)", []string{"Clang", "19.43", "19.44"}},
-			{"Clang with current MSVC ABI", "CXX", "set(CMAKE_CXX_COMPILER_ID Clang)\nset(CMAKE_CXX_SIMULATE_ID MSVC)\nset(CMAKE_CXX_SIMULATE_VERSION 19.44)", nil},
+			{"Clang with old MSVC ABI", "CXX", "set(CMAKE_CXX_COMPILER_ID Clang)\nset(CMAKE_CXX_SIMULATE_ID MSVC)\nset(CMAKE_CXX_SIMULATE_VERSION 19.28)", []string{"Clang", "19.28", "19.29"}},
+			{"Clang with current MSVC ABI", "CXX", "set(CMAKE_CXX_COMPILER_ID Clang)\nset(CMAKE_CXX_SIMULATE_ID MSVC)\nset(CMAKE_CXX_SIMULATE_VERSION 19.29)", nil},
 			{"Clang with GNU ABI", "CXX", "set(CMAKE_CXX_COMPILER_ID Clang)\nset(CMAKE_CXX_SIMULATE_ID GNU)", nil},
 			{"no enabled compiler", "NONE", "", nil},
 		} {

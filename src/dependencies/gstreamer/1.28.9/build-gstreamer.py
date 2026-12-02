@@ -86,15 +86,19 @@ def install_ports(config, env):
         values += [f"set(VCPKG_CMAKE_SYSTEM_NAME {'Darwin' if config.sdk else 'Linux'})",
                    'if(PORT STREQUAL "x264")', "    set(VCPKG_LIBRARY_LINKAGE static)", "endif()"]
     else:
-        values.append("set(VCPKG_PLATFORM_TOOLSET v143)")
+        values.append(f"set(VCPKG_PLATFORM_TOOLSET {config.msvc_toolset})")
+        if config.vs_instance:
+            values.append(f"set(VCPKG_VISUAL_STUDIO_PATH [==[{config.vs_instance}]==])")
     if config.sdk:
         values.append(f"set(VCPKG_OSX_DEPLOYMENT_TARGET {config.deployment})")
     (triplets / f"{port_triplet}.cmake").write_text("\n".join(values) + "\n")
     ports = [f"{name}:{port_triplet}" for name in ("x264[asm]", "x265", "libjpeg-turbo", "libxml2", "openssl", "zlib")]
     if windows:
         ports += [f"{name}:{port_triplet}" for name in ("glib", "curl[ssl]", "directx-headers", "libsoup")]
-        ports.append("pkgconf:x64-windows")
+        ports.append(f"pkgconf:{port_triplet}")
     options = [f"--overlay-triplets={triplets}", f"--x-install-root={config.work / 'ports'}"]
+    if windows:
+        options.append(f"--host-triplet={port_triplet}")
     if config.binutils:
         overlay = config.work / "overlay/x265"
         shutil.copytree(config.vcpkg / "ports/x265", overlay, dirs_exist_ok=True)
@@ -138,7 +142,7 @@ def meson_environment(config, env):
             prefixes.append(Path(run("brew", "--prefix", formula, capture=True)) / "lib/pkgconfig")
     prepend_path(env, "PKG_CONFIG_PATH", *prefixes)
     if os.name == "nt":
-        pkgconf = config.work / "ports/x64-windows/tools/pkgconf/pkgconf.exe"
+        pkgconf = ports / "tools/pkgconf/pkgconf.exe"
         env["PKG_CONFIG"] = str(pkgconf)
         prepend_path(env, "PATH", pkgconf.parent, ports / "bin", config.ffmpeg / "bin")
     return env.get("PKG_CONFIG", "pkg-config")
@@ -468,6 +472,8 @@ def main():
     parser.add_argument("--binutils", type=Path)
     parser.add_argument("--sdk", type=Path)
     parser.add_argument("--deployment")
+    parser.add_argument("--msvc-toolset", default="v142")
+    parser.add_argument("--vs-instance", type=Path)
     config = parser.parse_args()
     env = variables(config)
     meson = [sys.executable, config.meson / "meson.py"]

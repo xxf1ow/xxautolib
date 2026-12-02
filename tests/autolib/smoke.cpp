@@ -64,6 +64,9 @@ extern "C" {
 #ifdef AUTOLIB_TEST_LIBREALSENSE
 #include <librealsense2/rs.hpp>
 #endif
+#ifdef AUTOLIB_TEST_ONNXRUNTIME
+#include <onnxruntime_c_api.h>
+#endif
 #ifdef AUTOLIB_TEST_ASIO
 #include <asio.hpp>
 #endif
@@ -152,7 +155,7 @@ TEST(AutolibPackage, AssertionRuns) { EXPECT_EQ(6 * 7, 42); }
 #include <dlfcn.h>
 #endif
 
-#if defined(AUTOLIB_TEST_FFMPEG) || defined(AUTOLIB_TEST_FLANN) || defined(AUTOLIB_TEST_OPENCV) || defined(AUTOLIB_TEST_LIBREALSENSE)
+#if defined(AUTOLIB_TEST_FFMPEG) || defined(AUTOLIB_TEST_FLANN) || defined(AUTOLIB_TEST_OPENCV) || defined(AUTOLIB_TEST_LIBREALSENSE) || defined(AUTOLIB_TEST_ONNXRUNTIME)
 namespace
 {
 #ifdef _WIN32
@@ -200,6 +203,22 @@ bool check_runtime(const char *name, const void *address, const char *expected_r
 
 int main()
 {
+#if defined(AUTOLIB_TEST_ONNXRUNTIME) && defined(_WIN32)
+    const auto ort = OrtGetApiBase();
+    if (!ort) {
+        std::cerr << "ONNX Runtime did not return an API base\n";
+        return 21;
+    }
+    std::cout << "onnxruntime_version=" << ort->GetVersionString() << '\n';
+    if (!check_runtime("onnxruntime", reinterpret_cast<const void *>(ort->GetApi), AUTOLIB_EXPECT_ONNXRUNTIME_ROOT)) {
+        std::cerr << "ONNX Runtime did not load from " << AUTOLIB_EXPECT_ONNXRUNTIME_ROOT << '\n';
+        return 22;
+    }
+    if (!ort->GetApi(ORT_API_VERSION)) {
+        std::cerr << "ONNX Runtime API " << ORT_API_VERSION << " is unavailable\n";
+        return 21;
+    }
+#endif
 #ifdef AUTOLIB_TEST_FFMPEG
     if ((avcodec_version() >> 16) != LIBAVCODEC_VERSION_MAJOR
         || (avformat_version() >> 16) != LIBAVFORMAT_VERSION_MAJOR

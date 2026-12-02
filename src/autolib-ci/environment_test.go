@@ -248,7 +248,7 @@ func environmentFixture(t *testing.T) map[string]any {
 		},
 		"darwin": map[string]any{"generator": "Unix Makefiles", "architectures": "arm64", "deployment_target": "15.0"},
 		"windows": map[string]any{
-			"generator": "Visual Studio 17 2022", "platform": "x64", "toolset": "v143,host=x64", "runtime": "MultiThreadedDLL",
+			"generator": "Visual Studio 17 2022", "platform": "x64", "toolset": "v142,host=x64", "runtime": "MultiThreadedDLL",
 		},
 	}
 	return document

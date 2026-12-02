@@ -1,6 +1,6 @@
 # 开发
 
-构建需要 Git、CMake（3.20+）和 C/C++ 编译器。FLANN 使用 OpenMP，FLANN/HarfBuzz 消费和 OpenCV 构建需要 pkg-config。OpenCV、[GStreamer](../src/dependencies/gstreamer/README.md) 自动依赖 `ffmpeg@8.1.3`。FFmpeg 在 Unix 使用 `Unix Makefiles` 和 GNU Make。Windows 从 MSVC x64 开发环境启动，`FFMPEG_MSYS2_ROOT` 指向含 Bash/Make 的 MSYS2。builder、Go 测试无需 Python/uv。发布及整链夹具需要 Python 3.12，技能校验器自备环境。
+构建需要 Git、CMake（3.20+）和 C/C++ 编译器。FLANN 使用 OpenMP，FLANN/HarfBuzz 消费和 OpenCV 构建需要 pkg-config。OpenCV、[GStreamer](../src/dependencies/gstreamer/README.md) 自动依赖 `ffmpeg@8.1.4`。FFmpeg 在 Unix 使用 `Unix Makefiles` 和 GNU Make。Windows 从 MSVC x64 开发环境启动，`FFMPEG_MSYS2_ROOT` 指向含 Bash/Make 的 MSYS2。builder、Go 测试无需 Python/uv。发布及整链夹具需要 Python 3.12，技能校验器自备环境。
 
 ## 准备与配置
 
@@ -9,7 +9,7 @@
 Windows x64、Visual Studio 2022：
 
 ```text
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T "v143,host=x64"
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T "v142,host=x64"
 cmake --build build --config Release
 ```
 
@@ -79,7 +79,7 @@ Git 主来源复用 `git/<包名>/<版本>/`，资源复用 `git/_resources/<包
 
 ## CI 开发与运行
 
-[手动流水线](../.github/workflows/build-platform.yml)使用当前仓库的普通分支与事件提交，支持fork，拒绝tag。默认四个平台，也可单选；平台、工具与ABI基准见[架构](architecture.md#包与版本)。模块空字符串只准备工具，严格等于`all`才发现全部合资格版本，也可填写逗号分隔的精确引用或裸名；纯空白和变形的`all`拒绝。过滤不算失败；配方错误只阻断相关依赖者，无关项继续。
+[流水线](../.github/workflows/build-platform.yml)使用普通分支的事件提交。默认选四个平台，可单选。空`modules`仅准备工具，`all`选全部合资格版本，其余用逗号分隔包名或精确版本。`windows_modules`覆盖Windows选包。过滤项单独报告，配方错误阻断受影响的依赖者。
 
 只允许重建一个目标库时，在 `modules` 选择一个精确版本并开启 `require_cached_dependencies`。每个所选平台的依赖必须命中本次缓存快照。任一依赖缺少有效缓存时，准备作业报出平台和包名，平台构建停止。
 

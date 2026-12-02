@@ -63,7 +63,7 @@
     "windows": {
       "generator": "Visual Studio 17 2022",
       "platform": "x64",
-      "toolset": "v143,host=x64",
+      "toolset": "v142,host=x64",
       "runtime": "MultiThreadedDLL"
     }
   }

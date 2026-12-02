@@ -33,8 +33,10 @@ endfunction()
             self.assertIn("No API smoke implementation for untested", result.stdout + result.stderr)
 
     def test_exempt_packages_are_imported_without_compiling_their_api(self):
-        for name, header in (("taskflow", "taskflow/taskflow.hpp"),
-                             ("onnxruntime", "onnxruntime_c_api.h")):
+        exempt = [("taskflow", "taskflow/taskflow.hpp")]
+        if os.name != "nt":
+            exempt.append(("onnxruntime", "onnxruntime_c_api.h"))
+        for name, header in exempt:
             with self.subTest(package=name), tempfile.TemporaryDirectory(prefix="import-only check ") as temporary:
                 root = Path(temporary)
                 path = root / "include" / header
@@ -214,6 +216,38 @@ endfunction()
             self.assertIn('AUTOLIB_OPENCV_DLL=L"opencv-selected.dll"', definitions)
             self.assertIn('AUTOLIB_LIBREALSENSE_DLL=L"realsense-selected.dll"', definitions)
 
+    def test_windows_onnxruntime_smoke_stages_the_selected_dll(self):
+        with tempfile.TemporaryDirectory(prefix="consumer ONNX Runtime ") as temporary:
+            root = Path(temporary)
+            consumer = root / "consumer"
+            consumer.mkdir()
+            shutil.copyfile(ROOT / "tests/autolib/CMakeLists.txt", consumer / "CMakeLists.txt")
+            (consumer / "smoke.cpp").write_text("int main() { return 0; }\n")
+            package = root / "selected"
+            (package / "lib").mkdir(parents=True)
+            dll = package / "lib/onnxruntime.dll"
+            dll.write_bytes(b"selected ONNX Runtime DLL")
+            entry = root / "entry.cmake"
+            entry.write_text('''add_library(autolib::onnxruntime INTERFACE IMPORTED GLOBAL)
+function(autolib_import)
+  set(AUTOLIB_PREPARED_PACKAGES onnxruntime PARENT_SCOPE)
+  set(AUTOLIB_PACKAGE_VERSION_onnxruntime 1.28.2 PARENT_SCOPE)
+  set(AUTOLIB_PACKAGE_DIR_onnxruntime "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/selected" PARENT_SCOPE)
+endfunction()
+''')
+            windows = root / "windows.cmake"
+            windows.write_text("set(WIN32 TRUE)\n")
+            build = root / "build"
+            self.cmake("-S", consumer, "-B", build, f"-DAUTOLIB_ENTRY={entry}",
+                       "-DMODULES=onnxruntime@1.28.2", "-DCMAKE_BUILD_TYPE=Release",
+                       f"-DCMAKE_PROJECT_autolib_smoke_INCLUDE={windows}")
+            self.cmake("--build", build, "--config", "Release")
+            copies = list(build.rglob("onnxruntime.dll"))
+            self.assertEqual(len(copies), 1)
+            self.assertEqual(copies[0].read_bytes(), dll.read_bytes())
+            self.assertTrue(any((copies[0].parent / name).is_file()
+                                for name in ("autolib_smoke", "autolib_smoke.exe")))
+
     def test_download_driver_builds_ffmpeg_indirect_smoke(self):
         with tempfile.TemporaryDirectory(prefix="download FFmpeg consumer ") as temporary:
             root = Path(temporary)
@@ -221,20 +255,25 @@ endfunction()
             source.mkdir(parents=True)
             shutil.copyfile(ROOT / "tests/autolib/CMakeLists.txt", source / "CMakeLists.txt")
             (source / "smoke.cpp").write_text("int main() { return 0; }\n")
+            (source / "ffmpeg-avfilter.c").write_text("int main(void) { return 0; }\n")
             (source / "ffmpeg-indirect.cpp").write_text("int main() { return 0; }\n")
             entry = root / "entry.cmake"
             entry.write_text('''set(CMAKE_SYSTEM_NAME Linux)
 set(WIN32 FALSE)
 add_library(autolib::ffmpeg INTERFACE IMPORTED)
 add_library(FFMPEG::avcodec INTERFACE IMPORTED)
+enable_language(C)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/avfilter.c" "int fixture_avfilter(void) { return 0; }")
+add_library(fixture_avfilter STATIC "${CMAKE_CURRENT_BINARY_DIR}/avfilter.c")
+set(ffmpeg_avfilter_library fixture_avfilter)
 function(autolib_import)
   set(AUTOLIB_PREPARED_PACKAGES ffmpeg PARENT_SCOPE)
-  set(AUTOLIB_PACKAGE_VERSION_ffmpeg 8.1.3 PARENT_SCOPE)
+  set(AUTOLIB_PACKAGE_VERSION_ffmpeg 8.1.4 PARENT_SCOPE)
 endfunction()
 ''')
             validation = root / "build/validation"
             self.cmake(f"-DSOURCE_ROOT={root}", f"-DVALIDATION_ROOT={validation}",
-                       f"-DENTRY_URL={entry.as_uri()}", "-DMODULES=ffmpeg@8.1.3",
+                       f"-DENTRY_URL={entry.as_uri()}", "-DMODULES=ffmpeg@8.1.4",
                        "-P", ROOT / "tests/autolib/run-github.cmake")
             run, = validation.glob("run-*")
             self.assertRegex((run / "test.log").read_text(), r"ffmpeg_indirect_smoke\s+\.+\s+Passed")

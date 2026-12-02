@@ -19,6 +19,16 @@ on:
         type: string
         default: ''
         required: false
+      windows_modules:
+        description: Windows module selection override
+        type: string
+        default: ''
+        required: false
+      windows_download_modules:
+        description: Published Windows packages to download and test
+        type: string
+        default: ''
+        required: false
       require_cached_dependencies:
         description: Select one exact library and require cached dependencies
         type: boolean
@@ -62,17 +72,22 @@ jobs:
         env:
           SELECTED_PLATFORMS: ${{ inputs.platforms }}
           SELECTED_MODULES: ${{ inputs.modules }}
+          SELECTED_WINDOWS_MODULES: ${{ inputs.windows_modules }}
           REQUIRE_CACHED_DEPENDENCIES: ${{ inputs.require_cached_dependencies }}
         run: |
           set -euo pipefail
-          if [[ "$REQUIRE_CACHED_DEPENDENCIES" == true && ! "$SELECTED_MODULES" =~ ^[A-Za-z0-9][A-Za-z0-9_.+-]*@[A-Za-z0-9][A-Za-z0-9_.+-]*$ ]]; then
-            echo 'Cached dependencies require one module in name@version form.' >&2
+          if [[ "$REQUIRE_CACHED_DEPENDENCIES" == true && ( -n "$SELECTED_WINDOWS_MODULES" || ! "$SELECTED_MODULES" =~ ^[A-Za-z0-9][A-Za-z0-9_.+-]*@[A-Za-z0-9][A-Za-z0-9_.+-]*$ ) ]]; then
+            echo 'Cached dependencies require one module in name@version form and an empty Windows override.' >&2
             exit 1
           fi
           mkdir -p build/ci-input build/tools
           cmake -P src/autolib-builder/go-sdk.cmake -- build -mod=readonly -trimpath -o build/tools/autolib-builder ./src/autolib-builder
           cmake -P src/autolib-builder/go-sdk.cmake -- build -mod=readonly -trimpath -o build/tools/autolib-ci ./src/autolib-ci
-          build/tools/autolib-ci plan --source-root "$GITHUB_WORKSPACE" --builder-file "$GITHUB_WORKSPACE/build/tools/autolib-builder" --output build/ci-input/plan.json --platforms "$SELECTED_PLATFORMS" --modules "$SELECTED_MODULES"
+          plan_args=(--source-root "$GITHUB_WORKSPACE" --builder-file "$GITHUB_WORKSPACE/build/tools/autolib-builder" --output build/ci-input/plan.json --platforms "$SELECTED_PLATFORMS" --modules "$SELECTED_MODULES")
+          if [[ -n "$SELECTED_WINDOWS_MODULES" ]]; then
+            plan_args+=(--windows-modules "$SELECTED_WINDOWS_MODULES")
+          fi
+          build/tools/autolib-ci plan "${plan_args[@]}"
           jq -n --arg repository "$GITHUB_REPOSITORY" --arg ref "$GITHUB_REF" --arg sha "$GITHUB_SHA" --arg checkout "$(git rev-parse HEAD)" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" '{repository:$repository,ref:$ref,sha:$sha,checkout_sha:$checkout,run_id:$run,attempt:$attempt}' > build/ci-input/run.json
           jq -cr '"darwin=" + (any(.platforms[]; .id == "darwin-aarch64")|tostring), "windows=" + (any(.platforms[]; .id == "windows-x86_64")|tostring), "linux=" + (any(.platforms[]; .id|startswith("linux-"))|tostring), "linux_matrix=" + ({include:[.platforms[] | select(.id|startswith("linux-")) | {platform:.id,runner:({"linux-x86_64":"ubuntu-24.04","linux-aarch64":"ubuntu-24.04-arm"}[.id])}]}|tojson)' build/ci-input/plan.json >> "$GITHUB_OUTPUT"
           echo "linux_image=$(jq -er '.ubuntu.image' .github/ci-tools.json)" >> "$GITHUB_OUTPUT"
@@ -298,6 +313,35 @@ jobs:
         env: *windows_ci
         run: >-
           & "$env:WORK_ROOT/autolib-ci.exe" run --repository $env:GITHUB_REPOSITORY --source-root $env:GITHUB_WORKSPACE --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform windows-x86_64 --layer verify --work-root $env:WORK_ROOT --importer-file "$env:WORK_ROOT/install/autolib-importer-windows-x86_64.exe" --cmake-command $env:CMAKE_COMMAND
+      - name: Verify a Windows C++ package with clang-cl
+        if: ${{ (inputs.windows_modules || inputs.modules) == 'all' }}
+        env:
+          CMAKE_COMMAND: ${{ steps.environment.outputs.cmake_command }}
+        run: |
+          $plan = Get-Content build/ci-input/plan.json -Raw | ConvertFrom-Json
+          $platform = $plan.platforms | Where-Object id -eq 'windows-x86_64'
+          $clipper = $platform.description.modules | Where-Object name -eq 'clipper2' | Select-Object -First 1
+          if (-not $clipper) { throw 'The Windows full build must include clipper2 for clang-cl validation.' }
+          $package = "clipper2@$($clipper.version)"
+          $compiler = Join-Path $env:AUTOLIB_WINDOWS_VS_INSTANCE 'VC/Tools/Llvm/x64/bin/clang-cl.exe'
+          if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) { throw "Missing clang-cl in the selected Visual Studio instance: $compiler" }
+          Remove-Item Env:CMAKE_GENERATOR_INSTANCE -ErrorAction SilentlyContinue
+          & $env:CMAKE_COMMAND "-DSOURCE_ROOT=$env:GITHUB_WORKSPACE" "-DINSTALL_ROOT=$env:WORK_ROOT/install" "-DVALIDATION_ROOT=$env:WORK_ROOT/logs/clang-cl" '-DGENERATOR=Ninja' "-DCMAKE_CXX_COMPILER=$compiler" '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL' "-DMODULES=$package" "-DROOT_PACKAGES=$package" -P tests/autolib/run-installed.cmake
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify published Windows packages
+        if: ${{ inputs.windows_download_modules != '' }}
+        env:
+          CMAKE_COMMAND: ${{ steps.environment.outputs.cmake_command }}
+          DOWNLOAD_MODULES: ${{ inputs.windows_download_modules }}
+          GITEE_REPOSITORY: ${{ vars.GITEE_REPOSITORY }}
+          GITEE_RELEASE_TAG: ${{ vars.GITEE_RELEASE_TAG }}
+        run: |
+          $windows = (Get-Content .github/ci-tools.json -Raw | ConvertFrom-Json).production.windows
+          $modules = ($env:DOWNLOAD_MODULES.Split(',') | ForEach-Object { $_.Trim() }) -join ';'
+          $tag = [uri]::EscapeDataString($env:GITEE_RELEASE_TAG)
+          $entry = "https://gitee.com/$env:GITEE_REPOSITORY/releases/download/$tag/autolib.cmake"
+          & $env:CMAKE_COMMAND "-DSOURCE_ROOT=$env:GITHUB_WORKSPACE" "-DVALIDATION_ROOT=$env:WORK_ROOT/logs/download" "-DENTRY_URL=$entry" "-DGENERATOR=$($windows.generator)" "-DGENERATOR_PLATFORM=$($windows.platform)" "-DGENERATOR_TOOLSET=$($windows.toolset)" "-DCMAKE_GENERATOR_INSTANCE=$env:AUTOLIB_WINDOWS_VS_INSTANCE" "-DCMAKE_MSVC_RUNTIME_LIBRARY=$($windows.runtime)" "-DMODULES=$modules" -P tests/autolib/run-github.cmake
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Retain platform result
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v7

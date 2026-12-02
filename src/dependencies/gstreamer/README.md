@@ -1,6 +1,6 @@
 # GStreamer
 
-`autolib_import(TARGET app PRIVATE gstreamer@1.28.9)` 为应用准备 GStreamer 和 `ffmpeg@8.1.3`，并链接 GStreamer core、base、app、video。Linux 消费端使用系统 GLib 开发文件。
+`autolib_import(TARGET app PRIVATE gstreamer@1.28.9)` 为应用准备 GStreamer 和 `ffmpeg@8.1.4`，并链接 GStreamer core、base、app、video。Linux 消费端使用系统 GLib 开发文件。
 
 下文的 `<gst>` 是 `AUTOLIB_PACKAGE_DIR_gstreamer`，`<ffmpeg>` 是 `AUTOLIB_PACKAGE_DIR_ffmpeg`。
 

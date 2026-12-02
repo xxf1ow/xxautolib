@@ -131,7 +131,7 @@ func validateProductionEnvironment(config ciEnvironmentConfig) error {
 		return fmt.Errorf("production.darwin: requires Unix Makefiles, arm64 and deployment target 15.0")
 	}
 	windows := config.Production.Windows
-	if windows.Generator != "Visual Studio 17 2022" || windows.Platform != "x64" || windows.Toolset != "v143,host=x64" || windows.Runtime != "MultiThreadedDLL" {
+	if windows.Generator != "Visual Studio 17 2022" || windows.Platform != "x64" || windows.Toolset != "v142,host=x64" || windows.Runtime != "MultiThreadedDLL" {
 		return fmt.Errorf("production.windows: fixed Visual Studio generator, platform, toolset, and runtime are required")
 	}
 	return nil

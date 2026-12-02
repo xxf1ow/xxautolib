@@ -43,6 +43,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&output, "output", "", "plan JSON output file")
 	platforms := flags.String("platforms", "", "all or comma-separated target platforms")
 	modules := flags.String("modules", "", "blank for tools only, exactly all, or comma-separated libraries")
+	windowsModules := flags.String("windows-modules", "", "Windows module selection override")
 	if err := flags.Parse(args[1:]); err != nil {
 		return 1
 	}
@@ -61,6 +62,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if visited["modules"] {
 		options.Modules = modules
+	}
+	if visited["windows-modules"] {
+		options.WindowsModules = windowsModules
 	}
 	plan, err := planCI(context.Background(), options)
 	if err != nil {

@@ -84,8 +84,8 @@ func TestRealModuleDeclarations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(refs) != 36 {
-		t.Fatalf("want 36 recipe versions, got %d", len(refs))
+	if len(refs) != 38 {
+		t.Fatalf("want 38 recipe versions, got %d", len(refs))
 	}
 	for _, slot := range [][2]string{{"Windows", "x86_64"}, {"Linux", "x86_64"}, {"Linux", "aarch64"}, {"Darwin", "aarch64"}} {
 		t.Run("all-versions/"+slot[0]+"/"+slot[1], func(t *testing.T) {
@@ -93,10 +93,10 @@ func TestRealModuleDeclarations(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(description.RequestedRoots) != 36 {
+			if len(description.RequestedRoots) != 38 {
 				t.Fatal(description.RequestedRoots)
 			}
-			if len(description.Roots) != 36 || len(description.FilteredRoots) != 0 {
+			if len(description.Roots) != 38 || len(description.FilteredRoots) != 0 {
 				t.Fatalf("roots=%v filtered=%v", description.Roots, description.FilteredRoots)
 			}
 			byRef := map[string]*moduleDefinition{}
@@ -117,8 +117,8 @@ func TestRealModuleDeclarations(t *testing.T) {
 				t.Fatalf("GStreamer latest: %v %v", gstRef, err)
 			}
 			gst := byRef[gstRef.String()]
-			if gst == nil || !reflect.DeepEqual(gst.Depends, []string{"ffmpeg@8.1.3"}) {
-				t.Fatalf("GStreamer must depend on ffmpeg@8.1.3: %+v", gst)
+			if gst == nil || !reflect.DeepEqual(gst.Depends, []string{"ffmpeg@8.1.4"}) {
+				t.Fatalf("GStreamer must depend on ffmpeg@8.1.4: %+v", gst)
 			}
 			for _, module := range description.Modules {
 				if module.Name == "opencv" {
@@ -182,7 +182,7 @@ func TestRealModuleDeclarations(t *testing.T) {
 	}
 	names := []string{"flann", "freetype", "harfbuzz", "librealsense", "libusb", "lz4", "nlohmann", "onnxruntime", "opencv", "queue", "visp", "zlib"}
 	for _, slot := range []struct{ system, arch, onnx string }{
-		{"Windows", "x64", "onnxruntime-win-x64-1.24.4.zip"},
+		{"Windows", "x64", "onnxruntime-win-x64-MD-Release-1.24.4.tar.bz2"},
 		{"Linux", "x86_64", "onnxruntime-linux-x64-1.24.4.tgz"},
 		{"Linux", "aarch64", "onnxruntime-linux-aarch64-1.24.4.tgz"},
 	} {
@@ -228,7 +228,7 @@ func TestRealModuleDeclarations(t *testing.T) {
 			check(ft.ConfigDir, "lib/cmake/freetype")
 			check(ft.PkgconfigDir, "lib/pkgconfig")
 			check(cv.Version, "4.14.0")
-			check(cv.Depends, []string{"freetype@2.13.2", "harfbuzz@8.5.0", "zlib@1.3.1", "ffmpeg@8.1.3"})
+			check(cv.Depends, []string{"freetype@2.13.2", "harfbuzz@8.5.0", "zlib@1.3.1", "ffmpeg@8.1.4"})
 			check(cv.PackageName, "OpenCV")
 			config, sentinel := "lib/cmake/opencv4", "lib/cmake/opencv4/OpenCVConfig.cmake"
 			if slot.system == "Windows" {
@@ -302,7 +302,7 @@ func TestVersionedRealDeclarations(t *testing.T) {
 	}
 	versions := map[string]string{
 		"asio": "8806a6803cde", "boost": "1.87.0", "clipper2": "1.5.4",
-		"cpp-httplib": "88956ccad838", "eigen": "3.4.0", "expected": "1.3.1", "ffmpeg": "8.1.3",
+		"cpp-httplib": "88956ccad838", "eigen": "3.4.0", "expected": "1.3.1", "ffmpeg": "8.1.4",
 		"flann": "f9caaf609d8b", "freetype": "2.13.2", "gstreamer": "1.28.9", "gtest": "1.17.0", "harfbuzz": "8.5.0",
 		"imgui": "065f9e02695c", "librealsense": "2.58.1", "libusb": "1.0.27", "libzmq": "4.3.5", "lz4": "1.10.0",
 		"nativefiledialog-extended": "3cd252a8f7ca", "nlohmann": "3.12.0", "oneTBB": "628c90df6867", "onnxruntime": "1.24.4", "opencv": "4.14.0",

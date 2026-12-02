@@ -16,7 +16,7 @@ Go fixture 验证声明、原生构建、安装及版本化本地和受控远端
 
 ## 预编译二进制包免验
 
-上游预编译二进制包免于独立 API 编译和运行验收；当前适用于 ONNX Runtime，不因 `type = "copy"` 就跳过源码或头文件包验收。ONNX Runtime 仍通过公共入口检查安装与导入，保留来源摘要、精确身份及打包运输校验；不调用其运行时 API、不执行推理，也不将免验记为运行测试通过。
+ONNX Runtime 在所有平台通过公共入口检查安装与导入，保留来源摘要、精确身份及打包运输校验。Windows 用 v142 链接，测试程序旁放置包内 DLL，调用 `OrtGetApiBase` 并核对加载路径。Linux 和 macOS 免于独立 API 编译和运行验收。
 
 ## 本地二进制闭环
 
@@ -122,4 +122,4 @@ lz4 从根入口真实构建安装，检查公开头文件、Windows `lib/lz4.li
 
 FLANN、HarfBuzz、OpenCV 在 Windows x64/v143、Linux aarch64 完成真实构建；Go 入口另以全新状态、禁止 Python 探测验证 FreeType→HarfBuzz→OpenCV，两端 OpenCV smoke 各 1/1。显式依赖的 cache、pkg-config 与链接输入、FFmpeg/KleidiCV 状态及系统传递依赖见[验证记录](agent-notes/implemented/architecture/2026-10-20-flann-opencv-dependencies.md#验证结果)。
 
-测试不验证上游算法、并发、性能或模型推理；不强制每库专用工程。Linux x86_64 的实际消费范围见上文 adapter 定向验证，其余模块不由声明选择推定通过；v142 仅验证参数保留，仍缺实机验收。
+测试不验证上游算法、并发、性能或模型推理；不强制每库专用工程。Linux x86_64 的实际消费范围见上文 adapter 定向验证，其余模块不由声明选择推定通过。
