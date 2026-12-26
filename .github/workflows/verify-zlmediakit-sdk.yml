@@ -1,0 +1,135 @@
+name: Verify ZLMediaKit SDK
+
+on:
+  push:
+    branches: [task/zlmediakit-sdk]
+    paths:
+      - '.github/workflows/verify-zlmediakit-sdk.yml'
+      - 'src/dependencies/zlmediakit/**'
+
+permissions:
+  contents: read
+
+env:
+  ZLM_VERSION: '0629d2ad72cd'
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-24.04
+            image: ubuntu:20.04@sha256:c664f8f86ed5a386b0a340d981b8f81714e21a8b9c73f658c4bea56aa179d54a
+          - platform: linux-aarch64
+            runner: ubuntu-24.04-arm
+            image: ubuntu:20.04@sha256:722ea796ac2d57eeb3627c58a582fc1acc58be51faf815e1bce1682ae5c092f7
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      LC_ALL: C.UTF-8
+    steps:
+      - name: Prepare checkout tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git jq
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build and check SDK
+        run: |
+          set -euo pipefail
+          mkdir -p build/zlm-ci
+          jq -n --arg platform "$PLATFORM" '{platforms:[{id:$platform,roots:["zlmediakit"]}]}' > build/zlm-ci/plan.json
+          bash .github/scripts/prepare-linux.sh --config .github/ci-tools.json --plan build/zlm-ci/plan.json --platform "$PLATFORM" --work-root build/zlm-ci > build/zlm-ci/environment.json
+          apt-get install -y --no-install-recommends libssl-dev libsrtp2-dev
+          cmake_command=$(jq -er .cmake_command build/zlm-ci/environment.json)
+          make_program=$(jq -er .make_program build/zlm-ci/environment.json)
+          export AUTOLIB_INSTALL_ROOT="$PWD/build/zlm-ci/install"
+          "$cmake_command" -S . -B build/zlm-ci/native -G 'Unix Makefiles' -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=gcc-10 -DCMAKE_CXX_COMPILER=g++-10 -DCMAKE_MAKE_PROGRAM="$make_program" \
+            -DBUILD_LIST="zlmediakit@$ZLM_VERSION"
+          "$cmake_command" --build build/zlm-ci/native -- -j4 --jobserver-style=fifo
+          sdk="$AUTOLIB_INSTALL_ROOT/zlmediakit/$ZLM_VERSION"
+          test -s "$sdk/include/mk_mediakit.h"
+          test -s "$sdk/autolib-import.cmake"
+          nm -D --defined-only "$sdk/lib/libmk_api.so" > build/zlm-ci/symbols.txt
+          for symbol in mk_webrtc_get_answer_sdp_with_session mk_webrtc_get_push_answer_sdp_with_session mk_webrtc_close_session; do
+            grep -E " [Tt] ${symbol}$" build/zlm-ci/symbols.txt
+          done
+          ldd "$sdk/lib/libmk_api.so" | tee build/zlm-ci/dependencies.txt
+          if grep -q 'not found' build/zlm-ci/dependencies.txt; then exit 1; fi
+          tar -czf "build/zlm-ci/zlmediakit-${ZLM_VERSION}-${PLATFORM}.tar.gz" -C "$AUTOLIB_INSTALL_ROOT" .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zlmediakit-${{ matrix.platform }}
+          path: build/zlm-ci/zlmediakit-*.tar.gz
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      VCPKG_DISABLE_METRICS: '1'
+      VCPKG_MAX_CONCURRENCY: '4'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: microsoft/vcpkg
+          ref: 9967a8eb5f4f5cd7be2b6717d31ddb7ff84c4751
+          path: build/zlm-vcpkg
+          persist-credentials: false
+      - name: Prepare pinned tools and v142
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/zlm-ci | Out-Null
+          '{"platforms":[{"id":"windows-x86_64","roots":["zlmediakit"],"description":{"modules":[]}}]}' | Set-Content build/zlm-ci/plan.json
+          ./.github/scripts/prepare-windows.ps1 -Config .github/ci-tools.json -Plan build/zlm-ci/plan.json -Platform windows-x86_64 -WorkRoot build/zlm-ci | Set-Content build/zlm-ci/environment.json
+      - name: Build and check SDK
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $work = Join-Path $env:GITHUB_WORKSPACE 'build/zlm-ci'
+          $tool = (Get-Content "$work/environment.json" -Raw | ConvertFrom-Json).cmake_command
+          $windows = (Get-Content .github/ci-tools.json -Raw | ConvertFrom-Json).production.windows
+          $overlay = New-Item -ItemType Directory -Path "$work/triplets"
+          @(
+            'set(VCPKG_TARGET_ARCHITECTURE x64)'
+            'set(VCPKG_CRT_LINKAGE dynamic)'
+            'set(VCPKG_LIBRARY_LINKAGE static)'
+            'set(VCPKG_BUILD_TYPE release)'
+            'set(VCPKG_PLATFORM_TOOLSET v142)'
+            "set(VCPKG_VISUAL_STUDIO_PATH [==[$env:AUTOLIB_WINDOWS_VS_INSTANCE]==])"
+          ) | Set-Content "$overlay/zlm-x64.cmake"
+          & ./build/zlm-vcpkg/bootstrap-vcpkg.bat -disableMetrics
+          & ./build/zlm-vcpkg/vcpkg.exe install 'libsrtp[openssl]:zlm-x64' "--overlay-triplets=$overlay" "--x-install-root=$work/ports"
+          $env:CMAKE_PREFIX_PATH = "$work/ports/zlm-x64"
+          $env:OPENSSL_ROOT_DIR = $env:CMAKE_PREFIX_PATH
+          $env:AUTOLIB_INSTALL_ROOT = "$work/install"
+          & $tool -S . -B "$work/native" -G $windows.generator -A $windows.platform -T $windows.toolset `
+            "-DCMAKE_GENERATOR_INSTANCE=$env:AUTOLIB_WINDOWS_VS_INSTANCE" "-DCMAKE_MSVC_RUNTIME_LIBRARY=$($windows.runtime)" `
+            "-DBUILD_LIST=zlmediakit@$env:ZLM_VERSION"
+          & $tool --build "$work/native" --config Release --parallel 4
+          $sdk = "$env:AUTOLIB_INSTALL_ROOT/zlmediakit/$env:ZLM_VERSION"
+          foreach ($path in ('include/mk_mediakit.h', 'autolib-import.cmake', 'lib/mk_api.lib', 'bin/mk_api.dll')) {
+            if (!(Test-Path "$sdk/$path" -PathType Leaf)) { throw "Missing SDK file $path" }
+          }
+          $exports = dumpbin /EXPORTS "$sdk/bin/mk_api.dll" | Out-String
+          foreach ($symbol in ('mk_webrtc_get_answer_sdp_with_session', 'mk_webrtc_get_push_answer_sdp_with_session', 'mk_webrtc_close_session')) {
+            if ($exports -notmatch "\b$symbol\b") { throw "Missing SDK export $symbol" }
+          }
+          tar.exe -czf "$work/zlmediakit-$env:ZLM_VERSION-windows-x86_64.tar.gz" -C "$env:AUTOLIB_INSTALL_ROOT" .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zlmediakit-windows-x86_64
+          path: build/zlm-ci/zlmediakit-*.tar.gz
+          if-no-files-found: error
