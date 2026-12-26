@@ -22,7 +22,7 @@ func runCILayer(ctx context.Context, o ciRunOptions) error {
 }
 
 func ciItemReady(status string) bool {
-	return status == "stored" || status == "reused" || status == "local_ready"
+	return status == "stored" || status == "promoted" || status == "reused" || status == "local_ready"
 }
 
 func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClient) (failure error) {
@@ -190,6 +190,22 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 	for _, module := range platform.Description.Modules {
 		modules[moduleIdentity(module)] = module
 	}
+	var acceptedInstall []string
+	if o.AcceptedInstall != "" {
+		acceptedInstall = strings.Split(o.AcceptedInstall, ",")
+		if err := validateCIConsumerModules(acceptedInstall); err != nil {
+			return fmt.Errorf("accepted installation: %w", err)
+		}
+		for _, ref := range acceptedInstall {
+			module, ok := modules[ref]
+			if !ok {
+				return fmt.Errorf("accepted installation contains an unselected package %s", ref)
+			}
+			if module.PackagePlatform == "any-any" && plan.Publishers[ref] != o.Platform {
+				return fmt.Errorf("accepted installation requires the selected publisher for %s", ref)
+			}
+		}
+	}
 	find := func(ref string) *ciSlotResult {
 		for i := range result.Packages {
 			item := &result.Packages[i]
@@ -294,7 +310,8 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 				}
 				var record ciCacheRecord
 				hit := false
-				if candidate, ok := snapshot.Records[key.archiveName()]; ok && validateCICacheRecord(candidate, o.Repository, key, fingerprint, deps, snapshot.Assets) == nil {
+				accepted := slices.Contains(acceptedInstall, ref)
+				if candidate, ok := snapshot.Records[key.archiveName()]; !accepted && ok && validateCICacheRecord(candidate, o.Repository, key, fingerprint, deps, snapshot.Assets) == nil {
 					asset, err := cache.Download(ctx, candidate, filepath.Join(work, "downloads"))
 					if err != nil {
 						return err
@@ -313,14 +330,14 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 					buildOptions := o
 					buildOptions.Environment = environment
 					for _, dependency := range closure {
-						if ready := find(dependency); ready != nil && ready.Status == "reused" && ready.Verified {
+						if ready := find(dependency); slices.Contains(acceptedInstall, dependency) || ready != nil && ready.Status == "reused" && ready.Verified {
 							buildOptions.RestoredPackages = append(buildOptions.RestoredPackages, dependency)
 						}
 					}
 					if err := buildCIModule(ctx, buildOptions, production, module, install, logs); err != nil {
 						return err
 					}
-					item.Built = true
+					item.Built = !accepted
 				}
 				environment, err := prepareCIItemDependencies(ctx, o, closure, modules, "verify", result.SystemDependencies)
 				if err != nil {
@@ -346,11 +363,15 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 				if err != nil {
 					return err
 				}
+				asset.ReplaceDifferentBytes = accepted
 				record, err = cache.Put(ctx, asset)
 				if err != nil {
 					return err
 				}
 				item.Status = "stored"
+				if accepted {
+					item.Status = "promoted"
+				}
 				item.Record = &record
 				return nil
 			}()
@@ -534,6 +555,7 @@ func runCIRun(args []string, stdout, stderr io.Writer) int {
 		flags.StringVar(item.value, item.key, "", item.key)
 	}
 	flags.IntVar(&o.Budget, "budget", 0, "Native Make worker budget")
+	flags.StringVar(&o.AcceptedInstall, "accepted-install", "", "Comma-separated exact packages already installed for release validation and packaging")
 	if err := flags.Parse(args); err != nil {
 		return 1
 	}

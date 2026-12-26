@@ -33,6 +33,10 @@ on:
         description: Select one exact library and require cached dependencies
         type: boolean
         default: false
+      promote_accepted_zlmediakit:
+        description: Package the accepted ZLMediaKit Linux x64 SDK from run 51963522196
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -88,8 +92,13 @@ jobs:
           SELECTED_MODULES: ${{ inputs.modules }}
           SELECTED_WINDOWS_MODULES: ${{ inputs.windows_modules }}
           REQUIRE_CACHED_DEPENDENCIES: ${{ inputs.require_cached_dependencies }}
+          PROMOTE_ACCEPTED_ZLM: ${{ inputs.promote_accepted_zlmediakit }}
         run: |
           set -euo pipefail
+          if [[ "$PROMOTE_ACCEPTED_ZLM" == true && ( "$GITHUB_REF" != refs/heads/task/zlmediakit-sdk || "$SELECTED_PLATFORMS" != all || "$SELECTED_MODULES" != zlmediakit@0629d2ad72cd || -n "$SELECTED_WINDOWS_MODULES" ) ]]; then
+            echo 'Accepted SDK promotion requires task/zlmediakit-sdk and the four-platform ZLMediaKit build.' >&2
+            exit 1
+          fi
           if [[ "$REQUIRE_CACHED_DEPENDENCIES" == true && ( -n "$SELECTED_WINDOWS_MODULES" || ! "$SELECTED_MODULES" =~ ^[A-Za-z0-9][A-Za-z0-9_.+-]*@[A-Za-z0-9][A-Za-z0-9_.+-]*$ ) ]]; then
             echo 'Cached dependencies require one module in name@version form and an empty Windows override.' >&2
             exit 1
@@ -122,6 +131,7 @@ jobs:
   linux:
     permissions:
       contents: write
+      actions: read
     needs: plan
     if: ${{ needs.plan.outputs.linux == 'true' }}
     runs-on: ${{ matrix.runner }}
@@ -148,6 +158,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: ${{ inputs.promote_accepted_zlmediakit && matrix.platform == 'linux-x86_64' && '0' || '1' }}
       - uses: actions/download-artifact@v8
         with:
           name: ci-plan-${{ github.run_id }}-${{ github.run_attempt }}
@@ -170,14 +181,47 @@ jobs:
           "$WORK_ROOT/autolib-ci" run --repository "$GITHUB_REPOSITORY" --source-root "$GITHUB_WORKSPACE" --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform "$PLATFORM" --layer prepare --work-root "$WORK_ROOT" --importer-file "$WORK_ROOT/install/autolib-importer-$PLATFORM" --cmake-command "$CMAKE_COMMAND" --make-program "$MAKE_PROGRAM" --budget "$BUDGET"
       - uses: ./.github/actions/zlmediakit-smoke
         if: ${{ inputs.modules == 'all' || contains(inputs.modules, 'zlmediakit') }}
+      - name: Download accepted Linux x64 SDK
+        if: ${{ inputs.promote_accepted_zlmediakit && matrix.platform == 'linux-x86_64' }}
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51963522196
+          artifact-ids: 17917288878
+          path: ${{ env.WORK_ROOT }}/accepted
+      - name: Restore accepted Linux x64 SDK
+        if: ${{ inputs.promote_accepted_zlmediakit && matrix.platform == 'linux-x86_64' }}
+        run: |
+          set -euo pipefail
+          git diff --exit-code e2b8cc469594764c70031fd493aafa9fc98ceb53 HEAD -- CMakeLists.txt src/autolib-builder src/dependencies/libsrtp src/dependencies/zlmediakit
+          archive="$WORK_ROOT/accepted/zlmediakit-0629d2ad72cd-linux-x86_64.tar.gz"
+          printf '%s  %s\n' 5ee67e6f0cb476d31bda767ee7ef11de0669e9219e047dc84937c3bb1b92259d "$archive" | sha256sum -c
+          test ! -e "$WORK_ROOT/install/libsrtp"
+          test ! -e "$WORK_ROOT/install/zlmediakit"
+          tar -xzf "$archive" -C "$WORK_ROOT/install" ./libsrtp ./zlmediakit
       - name: Produce dependency layers
         env: *linux_ci
         run: |
           set -euo pipefail
+          accepted=()
+          if [[ '${{ inputs.promote_accepted_zlmediakit }}' == true && "$PLATFORM" == linux-x86_64 ]]; then
+            accepted=(--accepted-install=libsrtp@2.8.3,zlmediakit@0629d2ad72cd)
+          fi
           layers=$(jq -er --arg platform "$PLATFORM" '.platforms[] | select(.id == $platform) | .layers | length' build/ci-input/plan.json)
           for ((index=0; index<layers; index++)); do
-            "$WORK_ROOT/autolib-ci" run --repository "$GITHUB_REPOSITORY" --source-root "$GITHUB_WORKSPACE" --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform "$PLATFORM" --layer "layer$index" --work-root "$WORK_ROOT" --importer-file "$WORK_ROOT/install/autolib-importer-$PLATFORM" --cmake-command "$CMAKE_COMMAND" --make-program "$MAKE_PROGRAM" --budget "$BUDGET"
+            "$WORK_ROOT/autolib-ci" run --repository "$GITHUB_REPOSITORY" --source-root "$GITHUB_WORKSPACE" --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform "$PLATFORM" --layer "layer$index" --work-root "$WORK_ROOT" --importer-file "$WORK_ROOT/install/autolib-importer-$PLATFORM" --cmake-command "$CMAKE_COMMAND" --make-program "$MAKE_PROGRAM" --budget "$BUDGET" "${accepted[@]}"
           done
+      - name: Check packaged SDK against accepted library
+        if: ${{ inputs.promote_accepted_zlmediakit && matrix.platform == 'linux-x86_64' }}
+        env: *linux_ci
+        run: |
+          set -euo pipefail
+          archive=zlmediakit-0629d2ad72cd-linux-x86_64.tar.zst
+          evidence="$WORK_ROOT/evidence/accepted-sdk"
+          mkdir -p "$evidence"
+          (cd "$evidence" && "$CMAKE_COMMAND" -E tar xf "$WORK_ROOT/packaged/$archive/$archive")
+          library="$evidence/zlmediakit/0629d2ad72cd/lib/libmk_api.so"
+          printf '%s  %s\n' 9f6f6e86cc00bc959ae392b5bae987f9747283d00b5d27980a1b34ccdf20bf9e "$library" | sha256sum -c | tee "$evidence/mk_api.log"
       - name: Verify selected work
         env: *linux_ci
         run: |

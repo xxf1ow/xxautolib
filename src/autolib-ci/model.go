@@ -67,6 +67,7 @@ type ciRunOptions struct {
 	CacheFile, PreparedImporter                                      string
 	Environment                                                      []string
 	RestoredPackages                                                 []string
+	AcceptedInstall                                                  string
 	Repository                                                       string
 	SourceRoot, PlanFile, RunIdentityFile, Platform, Layer, WorkRoot string
 	ImporterFile, CMakeCommand, MakeProgram                          string

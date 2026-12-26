@@ -84,8 +84,9 @@ type ciCacheEntry struct {
 }
 
 type ciLocalAsset struct {
-	Path   string
-	Record ciCacheRecord
+	Path                  string
+	Record                ciCacheRecord
+	ReplaceDifferentBytes bool
 }
 
 func ciSHA256(data []byte) string {
