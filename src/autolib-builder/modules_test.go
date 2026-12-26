@@ -75,7 +75,7 @@ func TestVersionedLibrealsenseDependencyPrefixes(t *testing.T) {
 }
 
 func TestRealModuleDeclarations(t *testing.T) {
-	const recipeVersions = 39
+	const recipeVersions = 40
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)

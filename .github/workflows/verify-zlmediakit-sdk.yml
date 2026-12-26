@@ -1,0 +1,92 @@
+name: Verify ZLMediaKit SDK
+
+on:
+  push:
+    branches: [task/zlmediakit-sdk]
+    paths:
+      - '.github/workflows/verify-zlmediakit-sdk.yml'
+      - 'src/dependencies/zlmediakit/**'
+
+permissions:
+  contents: read
+
+env:
+  ZLM_VERSION: '0629d2ad72cd'
+  # Use the mirrors in upstream .gitmodules_github with the pinned gitlinks.
+  GIT_CONFIG_COUNT: '5'
+  GIT_CONFIG_KEY_0: url.https://github.com/ZLMediaKit/ZLToolKit.insteadOf
+  GIT_CONFIG_VALUE_0: https://gitee.com/xia-chu/ZLToolKit
+  GIT_CONFIG_KEY_1: url.https://github.com/ireader/media-server.insteadOf
+  GIT_CONFIG_VALUE_1: https://gitee.com/ireader/media-server
+  GIT_CONFIG_KEY_2: url.https://github.com/open-source-parsers/jsoncpp.git.insteadOf
+  GIT_CONFIG_VALUE_2: https://gitee.com/mirrors/jsoncpp.git
+  GIT_CONFIG_KEY_3: url.https://github.com/1002victor/zlm_webassist.insteadOf
+  GIT_CONFIG_VALUE_3: https://gitee.com/victor1002/zlm_webassist
+  GIT_CONFIG_KEY_4: url.https://github.com/pybind/pybind11.git.insteadOf
+  GIT_CONFIG_VALUE_4: https://gitee.com/mirrors/pybind11.git
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-24.04
+            image: ubuntu:20.04@sha256:c664f8f86ed5a386b0a340d981b8f81714e21a8b9c73f658c4bea56aa179d54a
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      LC_ALL: C.UTF-8
+    steps:
+      - name: Prepare checkout tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git jq
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/zlmediakit-smoke
+      - name: Build and check SDK
+        run: |
+          set -euo pipefail
+          mkdir -p build/zlm-ci
+          jq -n --arg platform "$PLATFORM" '{platforms:[{id:$platform,roots:["zlmediakit"]}]}' > build/zlm-ci/plan.json
+          bash .github/scripts/prepare-linux.sh --config .github/ci-tools.json --plan build/zlm-ci/plan.json --platform "$PLATFORM" --work-root build/zlm-ci > build/zlm-ci/environment.json
+          apt-get install -y --no-install-recommends libssl-dev
+          cmake_command=$(jq -er .cmake_command build/zlm-ci/environment.json)
+          make_program=$(jq -er .make_program build/zlm-ci/environment.json)
+          export AUTOLIB_INSTALL_ROOT="$PWD/build/zlm-ci/install"
+          "$cmake_command" -S . -B build/zlm-ci/native -G 'Unix Makefiles' -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=gcc-10 -DCMAKE_CXX_COMPILER=g++-10 -DCMAKE_MAKE_PROGRAM="$make_program" \
+            -DBUILD_LIST="zlmediakit@$ZLM_VERSION"
+          "$cmake_command" --build build/zlm-ci/native -- -j4 --jobserver-style=fifo
+          grep -Fx 'ENABLE_MP4:BOOL=ON' "build/zlm-ci/native/ep/zlmediakit/$ZLM_VERSION/bin/CMakeCache.txt"
+          sdk="$AUTOLIB_INSTALL_ROOT/zlmediakit/$ZLM_VERSION"
+          test -s "$sdk/include/mk_mediakit.h"
+          test -s "$sdk/autolib-import.cmake"
+          nm -D --defined-only "$sdk/lib/libmk_api.so" > build/zlm-ci/symbols.txt
+          for symbol in mk_webrtc_get_answer_sdp_with_session mk_webrtc_get_push_answer_sdp_with_session mk_webrtc_close_session; do
+            grep -E " [Tt] ${symbol}$" build/zlm-ci/symbols.txt
+          done
+          ldd "$sdk/lib/libmk_api.so" | tee build/zlm-ci/dependencies.txt
+          if grep -Eq 'not found|libsrtp2[.]so' build/zlm-ci/dependencies.txt; then exit 1; fi
+          "$cmake_command" "-DSOURCE_ROOT=$PWD" "-DINSTALL_ROOT=$AUTOLIB_INSTALL_ROOT" \
+            "-DVALIDATION_ROOT=$PWD/build/zlm-ci/consumer" -DGENERATOR='Unix Makefiles' \
+            "-DCMAKE_MAKE_PROGRAM=$make_program" -DCMAKE_CXX_COMPILER=g++-10 \
+            "-DMODULES=libsrtp@2.8.2;zlmediakit@$ZLM_VERSION" "-DROOT_PACKAGES=zlmediakit@$ZLM_VERSION" \
+            -P tests/autolib/run-installed.cmake
+          tar -czf "build/zlm-ci/zlmediakit-${ZLM_VERSION}-${PLATFORM}.tar.gz" -C "$AUTOLIB_INSTALL_ROOT" .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zlmediakit-${{ matrix.platform }}
+          path: |
+            build/zlm-ci/zlmediakit-*.tar.gz
+            build/zlm-ci/consumer/*/test.log
+            build/zlm-ci/dependencies.txt
+          if-no-files-found: error

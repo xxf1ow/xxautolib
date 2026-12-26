@@ -168,6 +168,8 @@ jobs:
           BUDGET: ${{ steps.environment.outputs.budget }}
         run: >-
           "$WORK_ROOT/autolib-ci" run --repository "$GITHUB_REPOSITORY" --source-root "$GITHUB_WORKSPACE" --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform "$PLATFORM" --layer prepare --work-root "$WORK_ROOT" --importer-file "$WORK_ROOT/install/autolib-importer-$PLATFORM" --cmake-command "$CMAKE_COMMAND" --make-program "$MAKE_PROGRAM" --budget "$BUDGET"
+      - uses: ./.github/actions/zlmediakit-smoke
+        if: ${{ inputs.modules == 'all' || contains(inputs.modules, 'zlmediakit') }}
       - name: Produce dependency layers
         env: *linux_ci
         run: |
@@ -245,6 +247,8 @@ jobs:
           BUDGET: ${{ steps.environment.outputs.budget }}
         run: >-
           "$WORK_ROOT/autolib-ci" run --repository "$GITHUB_REPOSITORY" --source-root "$GITHUB_WORKSPACE" --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform "$PLATFORM" --layer prepare --work-root "$WORK_ROOT" --importer-file "$WORK_ROOT/install/autolib-importer-$PLATFORM" --cmake-command "$CMAKE_COMMAND" --make-program "$MAKE_PROGRAM" --budget "$BUDGET"
+      - uses: ./.github/actions/zlmediakit-smoke
+        if: ${{ inputs.modules == 'all' || contains(inputs.modules, 'zlmediakit') }}
       - name: Produce dependency layers
         env: *darwin_ci
         run: |
@@ -306,13 +310,15 @@ jobs:
         run: |
           $settings = ./.github/scripts/prepare-windows.ps1 -Config .github/ci-tools.json -Plan build/ci-input/plan.json -Platform windows-x86_64 -WorkRoot $env:WORK_ROOT | ConvertFrom-Json
           "cmake_command=$($settings.cmake_command)" >> $env:GITHUB_OUTPUT
-      - name: Prepare ZLMediaKit TLS and SRTP libraries
+      - name: Prepare OpenSSL for libSRTP
         run: |
           $plan = Get-Content build/ci-input/plan.json -Raw | ConvertFrom-Json
           $platform = $plan.platforms | Where-Object id -eq 'windows-x86_64'
-          if ($platform.description.modules.name -contains 'zlmediakit') {
+          if ($platform.description.modules.name -contains 'libsrtp') {
             ./.github/scripts/prepare-zlmediakit-windows.ps1 -WorkRoot $env:WORK_ROOT -VSInstance $env:AUTOLIB_WINDOWS_VS_INSTANCE
           }
+      - uses: ./.github/actions/zlmediakit-smoke
+        if: ${{ (inputs.windows_modules || inputs.modules) == 'all' || contains(inputs.windows_modules || inputs.modules, 'zlmediakit') }}
       - name: Prepare platform
         env: &windows_ci
           GITHUB_TOKEN: ${{ github.token }}

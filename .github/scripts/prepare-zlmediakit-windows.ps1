@@ -31,7 +31,7 @@ $env:VCPKG_MAX_CONCURRENCY = '4'
     "set(VCPKG_VISUAL_STUDIO_PATH [==[$VSInstance]==])"
 ) | Set-Content (Join-Path $triplets 'zlm-x64.cmake')
 & (Join-Path $vcpkg 'bootstrap-vcpkg.bat') -disableMetrics
-& (Join-Path $vcpkg 'vcpkg.exe') install 'libsrtp[openssl]:zlm-x64' "--overlay-triplets=$triplets" "--x-install-root=$ports"
+& (Join-Path $vcpkg 'vcpkg.exe') install 'openssl:zlm-x64' "--overlay-triplets=$triplets" "--x-install-root=$ports"
 
 $prefix = Join-Path $ports 'zlm-x64'
-Add-Content -LiteralPath $env:GITHUB_ENV -Value "AUTOLIB_ZLM_DEPENDENCY_ROOT=$prefix"
+Add-Content -LiteralPath $env:GITHUB_ENV -Value "OPENSSL_ROOT_DIR=$prefix"

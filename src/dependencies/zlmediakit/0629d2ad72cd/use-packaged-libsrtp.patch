@@ -1,0 +1,48 @@
+--- a/cmake/FindSRTP.cmake
++++ b/cmake/FindSRTP.cmake
+@@ -26,30 +26,7 @@
+ #  SRTP_INCLUDE_DIRS - the SRTP include directory
+ #  SRTP_LIBRARIES - The libraries needed to use SRTP
+ 
+-set(_SRTP_ROOT_PATHS
+-        ${CMAKE_INSTALL_PREFIX}
+-        )
+-
+-find_path(SRTP_INCLUDE_DIRS
+-        NAMES srtp2/srtp.h
+-        HINTS _SRTP_ROOT_PATHS  ${SRTP_PREFIX}
+-        PATH_SUFFIXES include
+-        )
+-
+-if(SRTP_INCLUDE_DIRS)
+-    set(HAVE_SRTP_SRTP_H 1)
+-endif()
+-
+-find_library(SRTP_LIBRARIES
+-        NAMES srtp2
+-        HINTS ${_SRTP_ROOT_PATHS} ${SRTP_PREFIX}
+-        PATH_SUFFIXES bin lib
+-        )
+-
+-include(FindPackageHandleStandardArgs)
+-find_package_handle_standard_args(SRTP
+-        DEFAULT_MSG
+-        SRTP_INCLUDE_DIRS SRTP_LIBRARIES HAVE_SRTP_SRTP_H
+-        )
+-
+-mark_as_advanced(SRTP_INCLUDE_DIRS SRTP_LIBRARIES HAVE_SRTP_SRTP_H)
+\ No newline at end of file
++find_package(libSRTP CONFIG REQUIRED PATHS "${libSRTP_DIR}" NO_DEFAULT_PATH)
++get_target_property(SRTP_INCLUDE_DIRS libSRTP::srtp2 INTERFACE_INCLUDE_DIRECTORIES)
++set(SRTP_LIBRARIES libSRTP::srtp2)
++set(SRTP_FOUND TRUE)
+--- a/api/CMakeLists.txt
++++ b/api/CMakeLists.txt
+@@ -57,6 +57,7 @@
+ 
+ if(CMAKE_SYSTEM_NAME MATCHES "Linux")
+   target_link_libraries(mk_api -Wl,--start-group ${LINK_LIBRARIES} -Wl,--end-group)
++  target_link_options(mk_api PRIVATE "LINKER:--exclude-libs,libsrtp2.a")
+ elseif(CMAKE_SYSTEM_NAME MATCHES "Android")
+   target_link_libraries(mk_api log -Wl,--start-group ${LINK_LIBRARIES} -Wl,--end-group)
+ else()

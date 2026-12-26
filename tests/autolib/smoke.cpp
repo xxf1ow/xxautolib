@@ -20,6 +20,9 @@ PYBIND11_MODULE(autolib_binding, module)
 #ifdef AUTOLIB_TEST_ZLMEDIAKIT
 #include <mk_mediakit.h>
 #endif
+#if defined(AUTOLIB_TEST_LIBSRTP) && !defined(AUTOLIB_TEST_ZLMEDIAKIT)
+#include <srtp2/srtp.h>
+#endif
 #ifdef AUTOLIB_TEST_FLANN
 #include <flann/flann.h>
 #include <flann/flann.hpp>
@@ -568,6 +571,10 @@ int main()
 #endif
 #ifdef AUTOLIB_TEST_ZLMEDIAKIT
     if (mk_webrtc_close_session(nullptr, nullptr) != 1)
+        return 1;
+#endif
+#if defined(AUTOLIB_TEST_LIBSRTP) && !defined(AUTOLIB_TEST_ZLMEDIAKIT)
+    if (srtp_init() != srtp_err_status_ok || srtp_shutdown() != srtp_err_status_ok)
         return 1;
 #endif
     return 0;

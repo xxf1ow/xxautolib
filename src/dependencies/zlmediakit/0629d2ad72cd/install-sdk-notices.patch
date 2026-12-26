@@ -1,6 +1,6 @@
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -576,6 +576,19 @@
+@@ -572,6 +572,19 @@
  
  if(ENABLE_API)
    add_subdirectory(api)
@@ -8,13 +8,13 @@
 +  install(FILES 3rdpart/ZLToolKit/LICENSE 3rdpart/ZLToolKit/AUTHORS DESTINATION share/licenses/zlmediakit/ZLToolKit)
 +  install(FILES 3rdpart/jsoncpp/LICENSE DESTINATION share/licenses/zlmediakit/jsoncpp)
 +  install(FILES 3rdpart/media-server/LICENSE DESTINATION share/licenses/zlmediakit/media-server)
++  get_filename_component(srtp_prefix "${libSRTP_DIR}/../../.." ABSOLUTE)
++  install(FILES "${srtp_prefix}/share/licenses/libsrtp/LICENSE" DESTINATION share/licenses/zlmediakit/libsrtp)
 +  if(OPENSSL_USE_STATIC_LIBS)
 +    if(APPLE)
 +      install(FILES "${OPENSSL_INCLUDE_DIR}/../LICENSE.txt" DESTINATION share/licenses/zlmediakit/openssl)
-+      install(FILES "${SRTP_INCLUDE_DIRS}/../LICENSE" DESTINATION share/licenses/zlmediakit/libsrtp)
-+    elseif(DEFINED ENV{AUTOLIB_ZLM_DEPENDENCY_ROOT})
-+      install(FILES "$ENV{AUTOLIB_ZLM_DEPENDENCY_ROOT}/share/openssl/copyright" DESTINATION share/licenses/zlmediakit/openssl)
-+      install(FILES "$ENV{AUTOLIB_ZLM_DEPENDENCY_ROOT}/share/libsrtp/copyright" DESTINATION share/licenses/zlmediakit/libsrtp)
++    elseif(DEFINED ENV{OPENSSL_ROOT_DIR})
++      install(FILES "$ENV{OPENSSL_ROOT_DIR}/share/openssl/copyright" DESTINATION share/licenses/zlmediakit/openssl OPTIONAL)
 +    endif()
 +  endif()
  endif()
