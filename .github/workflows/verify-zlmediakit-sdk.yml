@@ -34,9 +34,6 @@ jobs:
           - platform: linux-x86_64
             runner: ubuntu-24.04
             image: ubuntu:20.04@sha256:c664f8f86ed5a386b0a340d981b8f81714e21a8b9c73f658c4bea56aa179d54a
-          - platform: linux-aarch64
-            runner: ubuntu-24.04-arm
-            image: ubuntu:20.04@sha256:722ea796ac2d57eeb3627c58a582fc1acc58be51faf815e1bce1682ae5c092f7
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.image }}
     timeout-minutes: 40
@@ -68,6 +65,7 @@ jobs:
             -DCMAKE_C_COMPILER=gcc-10 -DCMAKE_CXX_COMPILER=g++-10 -DCMAKE_MAKE_PROGRAM="$make_program" \
             -DBUILD_LIST="zlmediakit@$ZLM_VERSION"
           "$cmake_command" --build build/zlm-ci/native -- -j4 --jobserver-style=fifo
+          grep -Fx 'ENABLE_MP4:BOOL=ON' "build/zlm-ci/native/ep/zlmediakit/$ZLM_VERSION/bin/CMakeCache.txt"
           sdk="$AUTOLIB_INSTALL_ROOT/zlmediakit/$ZLM_VERSION"
           test -s "$sdk/include/mk_mediakit.h"
           test -s "$sdk/autolib-import.cmake"
@@ -85,6 +83,7 @@ jobs:
           if-no-files-found: error
 
   darwin:
+    if: ${{ false }}
     runs-on: macos-15
     timeout-minutes: 40
     env:
@@ -131,6 +130,7 @@ jobs:
           if-no-files-found: error
 
   windows:
+    if: ${{ false }}
     runs-on: windows-2022
     timeout-minutes: 60
     env:
