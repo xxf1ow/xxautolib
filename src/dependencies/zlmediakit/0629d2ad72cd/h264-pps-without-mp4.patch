@@ -1,0 +1,20 @@
+--- a/ext-codec/H264.cpp
++++ b/ext-codec/H264.cpp
+@@ -515,13 +515,15 @@
+     uint16_t sps_size = data[offset] << 8 | data[offset + 1];
+     auto sps_ptr = data + offset + 2;
+     offset += (2 + sps_size);
+-    CHECK(bytes >= offset + 2); // + pps_size
+-    _sps.assign((char *)sps_ptr, sps_size);
++    CHECK(bytes >= offset + 3); // PPS 数量和第一个 PPS 的长度字段。
++    CHECK(data[offset] != 0);
++    ++offset;
+ 
+     uint16_t pps_size = data[offset] << 8 | data[offset + 1];
+     auto pps_ptr = data + offset + 2;
+     offset += (2 + pps_size);
+     CHECK(bytes >= offset);
++    _sps.assign((char *)sps_ptr, sps_size);
+     _pps.assign((char *)pps_ptr, pps_size);
+     update();
+ #endif

@@ -49,6 +49,9 @@ file = "require-webrtc-dependencies.patch" # 缺少 TLS 或 SRTP 时停止构建
 file = "build-without-mp4.patch" # 保留媒体轨道的配置解析，补齐录制 C API 的头文件，仅在支持 MP4 时创建对应输出。
 
 [[patches]]
+file = "h264-pps-without-mp4.patch" # RTMP 和 HTTP-FLV 共用的配置解析须先读取 PPS 数量，再读取第一个 PPS 的长度。
+
+[[patches]]
 file = "disable-talk-without-rtpproxy.patch" # talk 依赖 RTPPROXY 的 RtpSender，普通 WebRTC 推流和播放独立注册。
 
 [[platforms.windows-x86_64.patches]]
