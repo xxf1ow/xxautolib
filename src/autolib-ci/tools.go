@@ -74,7 +74,7 @@ func validateModuleDescription(description moduleDescription, systemName, archit
 		byName[identity] = module
 	}
 	for _, module := range description.Modules {
-		for _, dependency := range module.Depends {
+		for _, dependency := range module.productionDependencies() {
 			if _, ok := byName[dependency]; !ok {
 				return fmt.Errorf("module %s is missing dependency description %s", module.Name, dependency)
 			}
@@ -167,7 +167,7 @@ func validateModuleDescription(description moduleDescription, systemName, archit
 			return
 		}
 		reachable[name] = true
-		for _, dependency := range byName[name].Depends {
+		for _, dependency := range byName[name].productionDependencies() {
 			visit(dependency)
 		}
 	}

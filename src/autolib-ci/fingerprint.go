@@ -254,7 +254,7 @@ func computeCIFingerprints(sourceRoot string, plan ciPlan) (ciFingerprintReport,
 				return err
 			}
 			deps := map[string]string{}
-			for _, dep := range module.Depends {
+			for _, dep := range module.productionDependencies() {
 				depName := ciModuleCacheKey(modules[dep]).archiveName()
 				if failed, ok := report.Failures[depName]; ok {
 					report.Failures[name] = ciFingerprintFailure{failed.Error, append([]string{ref}, failed.DependencyChain...)}

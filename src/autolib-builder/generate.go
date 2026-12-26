@@ -47,7 +47,7 @@ func generate(context buildContext, names []string) error {
 	inputs := []string{slashJoin(context.SourceRoot, "go.mod"), slashJoin(context.SourceRoot, "go.sum")}
 	for _, m := range definitions {
 		dependencies := []*moduleDefinition{}
-		for _, ref := range m.Depends {
+		for _, ref := range m.productionDependencies() {
 			dependencies = append(dependencies, byRef[ref])
 		}
 		content, err := renderModule(m, context, dependencies)

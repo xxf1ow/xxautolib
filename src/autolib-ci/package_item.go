@@ -40,10 +40,10 @@ func packageCIItem(ctx context.Context, o ciRunOptions, run ciRunIdentity, platf
 		if selected.PackagePlatform == "any-any" && publishers[moduleIdentity(*selected)] != o.Platform {
 			return asset, errors.New("universal package can only be packaged by its selected publisher")
 		}
-		if len(record.DependencyFingerprints) != len(selected.Depends) {
+		if len(record.DependencyFingerprints) != len(selected.productionDependencies()) {
 			return asset, errors.New("package item dependency fingerprints are incomplete")
 		}
-		for _, ref := range selected.Depends {
+		for _, ref := range selected.productionDependencies() {
 			if !digestValue.MatchString(record.DependencyFingerprints[ref]) {
 				return asset, fmt.Errorf("missing exact dependency fingerprint %s", ref)
 			}

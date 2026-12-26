@@ -1,11 +1,57 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestBuildOnlyDependencies(t *testing.T) {
+	f := newFixture(t)
+	describeRootInputs(t, f.root)
+	putFile(t, filepath.Join(f.root, "src/autolib-importer/main.go"), "package main\n")
+	putFile(t, filepath.Join(f.root, "src/internal/packagemetadata/metadata.go"), "package packagemetadata\n")
+	putFile(t, filepath.Join(f.root, "src/autolib-builder/configure_dependencies.cmake"), readFile(t, "configure_dependencies.cmake"))
+	f.child("public", "", "", "", nil, nil)
+	f.child("private", "", "", "", nil, nil)
+	leaf := f.child("leaf", "foreach(dependency public private)\n"+
+		"if(NOT EXISTS \""+filepath.ToSlash(f.installed("${dependency}", "marker"))+"\")\n"+
+		"message(FATAL_ERROR \"Missing production dependency ${dependency}\")\nendif()\nendforeach()\n"+
+		"file(WRITE \"${CMAKE_BINARY_DIR}/prefixes\" \"${CMAKE_PREFIX_PATH}\")\n"+
+		"install(FILES \"${CMAKE_BINARY_DIR}/prefixes\" DESTINATION .)",
+		"depends=['public@1.0']\nbuild_depends=['private@1.0']\n", "", nil, nil)
+	for _, name := range []string{"public", "leaf"} {
+		putFile(t, filepath.Join(f.root, "src/dependencies", name, "1.0/autolib-import.cmake"), "# fixture\n")
+	}
+	f.context.BuilderFile = filepath.Join(f.root, "builder")
+	f.must(goExecutable(), "build", "-o", f.context.BuilderFile, ".")
+	if err := generate(f.context, []string{"leaf@1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, filepath.Join(f.root, "CMakeLists.txt"), "cmake_minimum_required(VERSION 3.20)\nproject(fixture NONE)\ninclude(ExternalProject)\ninclude(\""+
+		filepath.ToSlash(filepath.Join(f.context.BuildRoot, "generated/inputs.cmake"))+"\")\nforeach(module IN LISTS XXAUTOLIB_GENERATED_MODULES)\ninclude(\"${module}\")\nendforeach()\n")
+	f.configure()
+	f.build()
+	requireFile(t, f.installed("leaf", "prefixes"), filepath.ToSlash(f.installed("public", ""))+";"+filepath.ToSlash(f.installed("private", "")))
+	metadata, err := readConsumptionMetadata(f.installed("leaf", "autolib-import.cmake"))
+	if err != nil || strings.Join(metadata.Dependencies, ";") != "public@1.0" {
+		t.Fatalf("leaf consumption metadata: %+v (%v)", metadata, err)
+	}
+	description, err := describeModules(f.root, f.context.SystemName, f.context.Architecture, []string{"leaf"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(description.Modules[2])
+	if err != nil || !strings.Contains(string(data), `"build_depends":["private@1.0"]`) {
+		t.Fatalf("leaf description: %s (%v)", data, err)
+	}
+	putFile(t, leaf.Path, strings.Replace(readFile(t, leaf.Path), "private@1.0", "public@1.0", 1))
+	if err := generate(f.context, []string{"leaf@1.0"}); err == nil || !strings.Contains(err.Error(), "duplicate package") {
+		t.Fatalf("cross-field duplicate: %v", err)
+	}
+}
 
 func (f *fixture) child(name, body, metadata, subdir string, depends []string, files map[string]string) *moduleDefinition {
 	f.t.Helper()

@@ -129,7 +129,10 @@ func renderModule(module *moduleDefinition, context buildContext, dependencies [
 	prepare := func(phase string) []string {
 		args := []string{filepath.ToSlash(context.BuilderFile), "prepare-consumption", "--source-root=" + filepath.ToSlash(context.SourceRoot), "--install-root=" + filepath.ToSlash(installRoot), "--name=" + module.Name, "--version=" + module.Version, "--os=" + strings.ToLower(context.SystemName), "--arch=" + normalizeArchitecture(context.Architecture), "--phase=" + phase}
 		for _, dep := range dependencies {
-			args = append(args, "--dependency="+(moduleRef{dep.Name, dep.Version}).String())
+			ref := (moduleRef{dep.Name, dep.Version}).String()
+			if !slices.Contains(module.BuildDepends, ref) {
+				args = append(args, "--dependency="+ref)
+			}
 		}
 		return args
 	}

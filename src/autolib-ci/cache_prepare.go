@@ -41,8 +41,8 @@ func requireCICachedDependencies(plan ciPlan, snapshot ciCacheSnapshot) error {
 			if !ok {
 				return fmt.Errorf("%s: %s requires a cached %s", platform.ID, root, ref)
 			}
-			deps := make(map[string]string, len(module.Depends))
-			for _, dep := range module.Depends {
+			deps := make(map[string]string, len(module.productionDependencies()))
+			for _, dep := range module.productionDependencies() {
 				deps[dep] = snapshot.Inputs.Fingerprints[ciModuleCacheKey(modules[dep]).archiveName()]
 			}
 			if err := validateCICacheRecord(record, snapshot.Repository, key, snapshot.Inputs.Fingerprints[name], deps, snapshot.Assets); err != nil {

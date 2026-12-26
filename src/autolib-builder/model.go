@@ -1,5 +1,7 @@
 package main
 
+import "slices"
+
 type sourceDefinition struct {
 	GitRepository, GitTag string
 	URL                   []string
@@ -20,7 +22,7 @@ type copyDefinition struct {
 type moduleDefinition struct {
 	Path, Name, Kind, Version                                    string
 	Sentinel, SourceSubdir, ConfigDir, PkgconfigDir, PackageName string
-	Depends                                                      []string
+	Depends, BuildDepends                                        []string
 	PackagePlatforms                                             []string
 	SystemDependencies                                           map[string][]string
 	Source                                                       *sourceDefinition
@@ -29,4 +31,8 @@ type moduleDefinition struct {
 	Patches                                                      []patchDefinition
 	Steps                                                        []stepDefinition
 	Copies                                                       []copyDefinition
+}
+
+func (m *moduleDefinition) productionDependencies() []string {
+	return slices.Concat(m.Depends, m.BuildDepends)
 }

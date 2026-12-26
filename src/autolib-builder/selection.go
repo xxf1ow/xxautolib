@@ -108,15 +108,11 @@ func selectModuleClosure(sourceRoot string, requests []string, systemName, archi
 				if err != nil {
 					return fmt.Errorf("%w; dependency chain: %s", err, chainText)
 				}
-				depends := []string{}
-				for _, dependency := range module.Depends {
-					dep, err := resolve(dependency)
-					if err != nil {
+				for _, dependency := range module.productionDependencies() {
+					if _, err := resolve(dependency); err != nil {
 						return &moduleSelectionError{fmt.Errorf("%s: %w; dependency chain: %s -> %s", path, err, chainText, dependency), append(slices.Clone(chain), dependency)}
 					}
-					depends = append(depends, dep.String())
 				}
-				module.Depends = unique(depends)
 				definitions[key] = module
 			}
 			if blocked == nil && !slices.Contains(module.PackagePlatforms, "any-any") && !slices.Contains(module.PackagePlatforms, platform) {
@@ -124,7 +120,7 @@ func selectModuleClosure(sourceRoot string, requests []string, systemName, archi
 			}
 			stack = append(stack, key)
 			defer func() { stack = stack[:len(stack)-1] }()
-			for _, dependency := range module.Depends {
+			for _, dependency := range module.productionDependencies() {
 				if err := visit(resolved[dependency]); err != nil {
 					return err
 				}
@@ -154,7 +150,6 @@ func selectModuleClosure(sourceRoot string, requests []string, systemName, archi
 			if err != nil {
 				return result, err
 			}
-			module.Depends = declaration.Depends
 			result.Modules = append(result.Modules, module)
 			merged[key] = true
 		}
