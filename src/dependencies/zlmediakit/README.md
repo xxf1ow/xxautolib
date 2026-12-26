@@ -6,7 +6,7 @@ SDK 保留 WebRTC 音视频推流和播放、RTSP、RTMP、TLS，以及 HLS、HT
 
 ## 构建依赖
 
-四个平台都将配方中的 `libsrtp@2.8.2` 静态链接进 `mk_api`。该库使用 OpenSSL 后端并提供 AES-GCM。Linux 使用 `libssl-dev`，运行时加载对应的 OpenSSL 动态库。macOS 使用 Homebrew `openssl@4` 静态库。存在多个 OpenSSL 版本时，通过 `OPENSSL_ROOT_DIR` 选择目标版本。
+四个平台都将配方中的 `libsrtp@2.8.3` 静态链接进 `mk_api`。该库使用 OpenSSL 后端并提供 AES-GCM。Linux 使用 `libssl-dev`，运行时加载对应的 OpenSSL 动态库。macOS 使用 Homebrew `openssl@4` 静态库。存在多个 OpenSSL 版本时，通过 `OPENSSL_ROOT_DIR` 选择目标版本。
 
 Windows 构建需要使用动态 CRT 的 x64 OpenSSL 静态库，例如用 vcpkg 的 `x64-windows-static-md` triplet 搭配 v142。通过 `OPENSSL_ROOT_DIR` 提供安装前缀。运行时将包内 `bin` 加入 DLL 搜索路径。
 

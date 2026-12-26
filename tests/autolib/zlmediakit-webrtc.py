@@ -7,8 +7,9 @@ import sys
 import threading
 import urllib.request
 from urllib.parse import urlencode, urlsplit, parse_qs
+from unittest.mock import patch
 
-from aiortc import RTCConfiguration, RTCPeerConnection, RTCRtpSender, RTCSessionDescription, VideoStreamTrack
+from aiortc import RTCCertificate, RTCConfiguration, RTCPeerConnection, RTCRtpSender, RTCSessionDescription, VideoStreamTrack
 from aiortc.rtcdtlstransport import SRTP_AEAD_AES_128_GCM
 from av import VideoFrame
 
@@ -16,6 +17,15 @@ ANSWER = c.CFUNCTYPE(None, c.c_void_p, *([c.c_char_p] * 4))
 FRAME = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_void_p)
 DRAIN = c.CFUNCTYPE(None, c.c_void_p)
 STREAM = b"rtc://__defaultVhost__/live/verify"
+DTLS_1_2 = 0xFEFD
+create_ssl_context = RTCCertificate._create_ssl_context
+
+
+def dtls_1_2(certificate, srtp_profiles):
+    context = create_ssl_context(certificate, srtp_profiles)
+    context.set_min_proto_version(DTLS_1_2)
+    context.set_max_proto_version(DTLS_1_2)
+    return context
 
 
 def bind(sdk, name, result, *arguments):
@@ -175,7 +185,10 @@ def main():
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
         try:
-            asyncio.run(asyncio.wait_for(verify(f"http://127.0.0.1:{server.server_port}", seen), 55))
+            # Keep ICE on loopback and use the SDK's DTLS 1.2 interoperability baseline.
+            with patch("aioice.ice.get_host_addresses", return_value=["127.0.0.1"]), \
+                 patch.object(RTCCertificate, "_create_ssl_context", dtls_1_2):
+                asyncio.run(asyncio.wait_for(verify(f"http://127.0.0.1:{server.server_port}", seen), 55))
         finally:
             server.shutdown()
             thread.join()

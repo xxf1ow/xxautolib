@@ -9,9 +9,9 @@ apt = ["libssl-dev"]
 brew = ["openssl@4"]
 
 [source]
-URL = ["https://codeload.github.com/cisco/libsrtp/tar.gz/448c27f9d976330f42f000000d6a0719b63dd073"]
-URL_HASH = "SHA256=ea4d7275d40c33b85da96640ddb9c9b02f5c1b8acc8205056fb03367142c4a2e"
-DOWNLOAD_NAME = "libsrtp-2.8.2.tar.gz"
+URL = ["https://codeload.github.com/cisco/libsrtp/tar.gz/64e5ecf17f546428a3ecd23851489a959a8ba0dd"]
+URL_HASH = "SHA256=435db275965f7034da941ea633425df0f20b405d36be675e649ae7263b43e0ac"
+DOWNLOAD_NAME = "libsrtp-2.8.3.tar.gz"
 
 [cmake.cache]
 ENABLE_OPENSSL = true # OpenSSL 后端提供 DTLS-SRTP 使用的 AES-GCM 套件。
