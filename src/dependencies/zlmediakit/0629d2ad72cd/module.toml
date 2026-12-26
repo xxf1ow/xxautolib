@@ -50,3 +50,6 @@ file = "build-without-mp4.patch" # 保留媒体轨道的配置解析，补齐录
 
 [[patches]]
 file = "disable-talk-without-rtpproxy.patch" # talk 依赖 RTPPROXY 的 RtpSender，普通 WebRTC 推流和播放独立注册。
+
+[[platforms.windows-x86_64.patches]]
+file = "windows-h264-max-macro.patch" # 避免 Windows 的 max 宏展开 H.264 参数集长度检查。
