@@ -75,6 +75,7 @@ func TestVersionedLibrealsenseDependencyPrefixes(t *testing.T) {
 }
 
 func TestRealModuleDeclarations(t *testing.T) {
+	const recipeVersions = 39
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -84,8 +85,8 @@ func TestRealModuleDeclarations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(refs) != 38 {
-		t.Fatalf("want 38 recipe versions, got %d", len(refs))
+	if len(refs) != recipeVersions {
+		t.Fatalf("want %d recipe versions, got %d", recipeVersions, len(refs))
 	}
 	for _, slot := range [][2]string{{"Windows", "x86_64"}, {"Linux", "x86_64"}, {"Linux", "aarch64"}, {"Darwin", "aarch64"}} {
 		t.Run("all-versions/"+slot[0]+"/"+slot[1], func(t *testing.T) {
@@ -93,10 +94,10 @@ func TestRealModuleDeclarations(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(description.RequestedRoots) != 38 {
+			if len(description.RequestedRoots) != recipeVersions {
 				t.Fatal(description.RequestedRoots)
 			}
-			if len(description.Roots) != 38 || len(description.FilteredRoots) != 0 {
+			if len(description.Roots) != recipeVersions || len(description.FilteredRoots) != 0 {
 				t.Fatalf("roots=%v filtered=%v", description.Roots, description.FilteredRoots)
 			}
 			byRef := map[string]*moduleDefinition{}

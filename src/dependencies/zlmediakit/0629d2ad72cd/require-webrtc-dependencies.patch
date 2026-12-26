@@ -1,0 +1,26 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c1c9872..f09c7e4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -432,7 +432,11 @@ endif()
+ 
+ # 查找 openssl 是否安装
+ # find openssl installed
+-find_package(OpenSSL QUIET)
++if(ENABLE_OPENSSL OR ENABLE_WEBRTC)
++  find_package(OpenSSL REQUIRED)
++else()
++  find_package(OpenSSL QUIET)
++endif()
+ if(OPENSSL_FOUND AND ENABLE_OPENSSL)
+   message(STATUS "found library: ${OPENSSL_LIBRARIES}, ENABLE_OPENSSL defined")
+   # BEFORE: 保证 openssl 头文件与实际链接的 openssl 库来自同一套安装(优先于 homebrew 的 include),
+@@ -508,7 +512,7 @@ endif()
+ 
+ if(ENABLE_WEBRTC)
+   # 查找 srtp 是否安装
+-  find_package(SRTP QUIET)
++  find_package(SRTP REQUIRED)
+   if(SRTP_FOUND AND ENABLE_OPENSSL)
+     message(STATUS "found library: ${SRTP_LIBRARIES}, ENABLE_WEBRTC defined")
+     update_cached_list(MK_COMPILE_DEFINITIONS ENABLE_WEBRTC)

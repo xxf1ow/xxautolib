@@ -1,0 +1,310 @@
+diff --git a/api/include/mk_webrtc.h b/api/include/mk_webrtc.h
+index 3844e39..8a58282 100644
+--- a/api/include/mk_webrtc.h
++++ b/api/include/mk_webrtc.h
+@@ -12,6 +12,7 @@
+ #define MK_WEBRTC_H
+ #include "mk_common.h"
+ #include "mk_proxyplayer.h"
++#include "mk_frame.h"
+ #include <stdint.h>
+ 
+ #ifdef __cplusplus
+@@ -54,6 +55,35 @@ API_EXPORT void API_CALL mk_webrtc_get_answer_sdp(void *user_data, on_mk_webrtc_
+ API_EXPORT void API_CALL mk_webrtc_get_answer_sdp2(
+     void *user_data, on_user_data_free user_data_free, on_mk_webrtc_get_answer_sdp cb, const char *type, const char *offer, const char *url);
+ 
++/**
++ * Observe one H.264 WebRTC push track before its first RTP payload is delivered.
++ * The callbacks borrow their data. Video callbacks run in order on the push poller.
++ * Frame timestamps follow this video's RTP clock and do not rebase on Sender Reports.
++ * A null frame ends the video subscription. Return nonzero from a frame callback
++ * to request one startup PLI after processing the current video RTP packet.
++ * The SDK calls user_data_free after negotiation and all video callbacks finish.
++ */
++typedef int (API_CALL *on_mk_webrtc_push_video)(void *user_data, mk_frame frame);
++
++API_EXPORT void API_CALL mk_webrtc_get_push_answer_sdp(
++    void *user_data, on_user_data_free user_data_free, on_mk_webrtc_get_answer_sdp cb,
++    on_mk_webrtc_push_video video, const char *offer, const char *url);
++
++/** SDP and session credentials are borrowed for the duration of the callback. */
++typedef void (API_CALL *on_mk_webrtc_get_answer_sdp_with_session)(
++    void *user_data, const char *answer, const char *session_id, const char *close_token, const char *error);
++
++API_EXPORT void API_CALL mk_webrtc_get_answer_sdp_with_session(
++    void *user_data, on_user_data_free user_data_free, on_mk_webrtc_get_answer_sdp_with_session cb,
++    const char *type, const char *offer, const char *url);
++
++API_EXPORT void API_CALL mk_webrtc_get_push_answer_sdp_with_session(
++    void *user_data, on_user_data_free user_data_free, on_mk_webrtc_get_answer_sdp_with_session cb,
++    on_mk_webrtc_push_video video, const char *offer, const char *url);
++
++/** Return 0 if accepted, 1 if the session is absent, or 2 if the token does not match. */
++API_EXPORT int API_CALL mk_webrtc_close_session(const char *session_id, const char *close_token);
++
+ /**
+  * 获取webrtc proxy player信息
+  * @param mk_proxy_player 代理
+diff --git a/api/source/mk_webrtc.cpp b/api/source/mk_webrtc.cpp
+index 82edb79..ebddeef 100644
+--- a/api/source/mk_webrtc.cpp
++++ b/api/source/mk_webrtc.cpp
+@@ -37,6 +37,7 @@ using namespace mediakit;
+ #include "webrtc/WebRtcSignalingPeer.h"
+ #include "webrtc/WebRtcSignalingSession.h"
+ #include "webrtc/WebRtcSession.h"
++#include "webrtc/WebRtcPusher.h"
+ 
+ static UdpServer::Ptr rtcServer_udp;
+ static TcpServer::Ptr rtcServer_tcp;
+@@ -81,6 +82,84 @@ API_EXPORT void API_CALL mk_webrtc_get_answer_sdp2(
+ #endif
+ }
+ 
++namespace {
++void get_answer_with_session(void *user_data, on_user_data_free user_data_free,
++                             on_mk_webrtc_get_answer_sdp legacy,
++                             on_mk_webrtc_get_answer_sdp_with_session callback,
++                             on_mk_webrtc_push_video video, const char *type,
++                             const char *offer, const char *url) {
++    std::shared_ptr<void> ptr(user_data, user_data_free ? user_data_free : [](void *) {});
++    auto report = [ptr, legacy, callback](const char *answer, const char *id, const char *token, const char *error) {
++        if (callback) {
++            callback(ptr.get(), answer, id, token, error);
++        } else {
++            legacy(ptr.get(), answer, error);
++        }
++    };
++#ifdef ENABLE_WEBRTC
++    auto session = std::make_shared<HttpSession>(Socket::createSocket());
++    auto offer_str = std::string(offer);
++    auto args = std::make_shared<WebRtcArgsUrl>(url);
++    WebRtcPluginManager::Instance().negotiateSdp(*session, type, *args,
++        [offer_str, session, ptr, report, video](const WebRtcInterface &exchanger) {
++            auto &handler = const_cast<WebRtcInterface &>(exchanger);
++            try {
++                auto answer = handler.getAnswerSdp(offer_str);
++                auto *pusher = dynamic_cast<WebRtcPusher *>(&handler);
++                if (video && (!pusher || !pusher->setInputVideo([ptr, video](const Frame::Ptr &frame) {
++                    return video(ptr.get(), frame ? (mk_frame)&frame : nullptr) != 0;
++                }))) {
++                    if (pusher) {
++                        pusher->safeShutdown(SockException(Err_shutdown, "Expected a single H.264 video track"));
++                    }
++                    report(nullptr, nullptr, nullptr, "Expected a single H.264 video track");
++                    return;
++                }
++                report(answer.c_str(), exchanger.getIdentifier().c_str(), exchanger.deleteRandStr().c_str(), nullptr);
++            } catch (std::exception &ex) {
++                report(nullptr, nullptr, nullptr, ex.what());
++            }
++        });
++#else
++    report(nullptr, nullptr, nullptr, "WebRTC is disabled");
++#endif
++}
++} // namespace
++
++API_EXPORT void API_CALL mk_webrtc_get_push_answer_sdp(
++    void *user_data, on_user_data_free user_data_free, on_mk_webrtc_get_answer_sdp cb,
++    on_mk_webrtc_push_video video, const char *offer, const char *url) {
++    get_answer_with_session(user_data, user_data_free, cb, nullptr, video, "push", offer, url);
++}
++
++API_EXPORT void API_CALL mk_webrtc_get_answer_sdp_with_session(
++    void *user_data, on_user_data_free user_data_free, on_mk_webrtc_get_answer_sdp_with_session cb,
++    const char *type, const char *offer, const char *url) {
++    get_answer_with_session(user_data, user_data_free, nullptr, cb, nullptr, type, offer, url);
++}
++
++API_EXPORT void API_CALL mk_webrtc_get_push_answer_sdp_with_session(
++    void *user_data, on_user_data_free user_data_free, on_mk_webrtc_get_answer_sdp_with_session cb,
++    on_mk_webrtc_push_video video, const char *offer, const char *url) {
++    get_answer_with_session(user_data, user_data_free, nullptr, cb, video, "push", offer, url);
++}
++
++API_EXPORT int API_CALL mk_webrtc_close_session(const char *session_id, const char *close_token) {
++#ifdef ENABLE_WEBRTC
++    auto transport = session_id ? WebRtcTransportManager::Instance().getItem(session_id) : nullptr;
++    if (!transport) {
++        return 1;
++    }
++    if (!close_token || transport->deleteRandStr() != close_token) {
++        return 2;
++    }
++    transport->safeShutdown(SockException(Err_shutdown, "deleted by http api"));
++    return 0;
++#else
++    return 1;
++#endif
++}
++
+ API_EXPORT void API_CALL mk_webrtc_get_proxy_player_info(mk_proxy_player ctx, on_mk_webrtc_get_proxy_player_info_cb cb) {
+ #ifdef ENABLE_WEBRTC
+     assert(ctx && cb);
+diff --git a/src/Rtsp/RtspMediaSourceImp.cpp b/src/Rtsp/RtspMediaSourceImp.cpp
+index 34cf74d..c6f91ef 100644
+--- a/src/Rtsp/RtspMediaSourceImp.cpp
++++ b/src/Rtsp/RtspMediaSourceImp.cpp
+@@ -52,9 +52,16 @@ void RtspMediaSourceImp::setSdp(const std::string &strSdp)
+     RtspMediaSource::setSdp(strSdp);
+ }
+ 
+-void RtspMediaSourceImp::onWrite(RtpPacket::Ptr rtp, bool key_pos)
+-{
+-    if (_all_track_ready && !_muxer->isEnabled()) {
++Track::Ptr RtspMediaSourceImp::getInputVideoTrack() const {
++    return _demuxer->getTrack(TrackVideo, false);
++}
++
++void RtspMediaSourceImp::onWrite(RtpPacket::Ptr rtp, bool key_pos) {
++    onWrite(std::move(rtp), key_pos, false);
++}
++
++void RtspMediaSourceImp::onWrite(RtpPacket::Ptr rtp, bool key_pos, bool force_demux) {
++    if (!force_demux && _all_track_ready && !_muxer->isEnabled()) {
+         // 获取到所有Track后，并且未开启转协议，那么不需要解复用rtp  [AUTO-TRANSLATED:31cbc558]
+         // After getting all Tracks and not enabling protocol conversion, there is no need to demultiplex rtp
+         // 在关闭rtp解复用后，无法知道是否为关键帧，这样会导致无法秒开，或者开播花屏  [AUTO-TRANSLATED:279f1332]
+diff --git a/src/Rtsp/RtspMediaSourceImp.h b/src/Rtsp/RtspMediaSourceImp.h
+index a1bd7b3..cc75adb 100644
+--- a/src/Rtsp/RtspMediaSourceImp.h
++++ b/src/Rtsp/RtspMediaSourceImp.h
+@@ -44,6 +44,7 @@ public:
+      * [AUTO-TRANSLATED:76a533c4]
+      */
+     void setSdp(const std::string &strSdp) override;
++    Track::Ptr getInputVideoTrack() const;
+ 
+     /**
+      * 输入rtp并解析
+@@ -52,6 +53,7 @@ public:
+      * [AUTO-TRANSLATED:778f743f]
+      */
+     void onWrite(RtpPacket::Ptr rtp, bool key_pos) override;
++    void onWrite(RtpPacket::Ptr rtp, bool key_pos, bool force_demux);
+ 
+     /**
+      * 获取观看总人数，包括(hls/rtsp/rtmp)
+diff --git a/webrtc/WebRtcPusher.cpp b/webrtc/WebRtcPusher.cpp
+index dbd4672..e3ad5f8 100644
+--- a/webrtc/WebRtcPusher.cpp
++++ b/webrtc/WebRtcPusher.cpp
+@@ -82,10 +82,45 @@ toolkit::EventPoller::Ptr WebRtcPusher::getOwnerPoller(MediaSource &sender) {
+     return getPoller();
+ }
+ 
++bool WebRtcPusher::setInputVideo(InputVideo callback) {
++    if (!callback || !_answer_sdp || _answer_sdp->supportSimulcast()) {
++        return false;
++    }
++    const auto *video = _answer_sdp->getMedia(TrackVideo);
++    if (!video || video->plan.empty() || getCodecId(video->plan.front().codec) != CodecH264) {
++        return false;
++    }
++    _input_video = std::move(callback);
++    return true;
++}
++
++void WebRtcPusher::stopInputVideo() {
++    if (_input_video_track) {
++        _input_video_track->delDelegate(_input_video_delegate);
++        _input_video_track.reset();
++    }
++    if (_input_video) {
++        auto callback = std::move(_input_video);
++        callback(nullptr);
++    }
++}
++
+ void WebRtcPusher::onRecvRtp(MediaTrack &track, const string &rid, RtpPacket::Ptr rtp) {
+     if (!_simulcast) {
+         assert(_push_src);
+-        _push_src->onWrite(rtp, false);
++        if (_input_video_track) {
++            if (rtp->type == TrackVideo) {
++                // Single-track frame delivery must not jump when the first Sender Report changes the NTP mapping.
++                rtp->ntp_stamp = _input_video_stamp.getNtpStamp(rtp->getStamp(), rtp->sample_rate);
++            }
++            static_cast<RtspMediaSourceImp &>(*_push_src).onWrite(rtp, false, true);
++        } else {
++            _push_src->onWrite(rtp, false);
++        }
++        if (rtp->type == TrackVideo && _input_pli_requested && !_input_pli_sent) {
++            _input_pli_sent = true;
++            sendRtcpPli(rtp->getSSRC());
++        }
+         return;
+     }
+ 
+@@ -116,10 +151,24 @@ void WebRtcPusher::onStartWebRTC() {
+     _simulcast = _answer_sdp->supportSimulcast();
+     if (canRecvRtp() && _push_src) {
+         _push_src->setSdp(_answer_sdp->toRtspSdp());
++        if (_input_video) {
++            auto source = std::dynamic_pointer_cast<RtspMediaSourceImp>(_push_src);
++            auto track = source ? source->getInputVideoTrack() : nullptr;
++            if (track && track->getCodecId() == CodecH264) {
++                _input_video_track = std::move(track);
++                _input_video_delegate = _input_video_track->addDelegate([this](const Frame::Ptr &frame) {
++                    if (_input_video(frame)) {
++                        _input_pli_requested = true;
++                    }
++                    return true;
++                });
++            }
++        }
+     }
+ }
+ 
+ void WebRtcPusher::onDestory() {
++    stopInputVideo();
+     auto duration = getDuration();
+     auto bytes_usage = getBytesUsage();
+     // 流量统计事件广播  [AUTO-TRANSLATED:6b0b1234]
+@@ -168,6 +217,7 @@ void WebRtcPusher::onRtcpBye() {
+ }
+ 
+ void WebRtcPusher::onShutdown(const SockException &ex) {
++     stopInputVideo();
+      _push_src = nullptr;
+      WebRtcTransportImp::onShutdown(ex);
+ }
+diff --git a/webrtc/WebRtcPusher.h b/webrtc/WebRtcPusher.h
+index 93aacbc..460abb6 100644
+--- a/webrtc/WebRtcPusher.h
++++ b/webrtc/WebRtcPusher.h
+@@ -12,6 +12,7 @@
+ #define ZLMEDIAKIT_WEBRTCPUSHER_H
+ 
+ #include "WebRtcTransport.h"
++#include "Common/Stamp.h"
+ #include "Rtsp/RtspDemuxer.h"
+ #include "Rtsp/RtspMediaSource.h"
+ 
+@@ -24,6 +25,9 @@ public:
+                       const std::shared_ptr<void> &ownership, const MediaInfo &info, const ProtocolOption &option, 
+                       WebRtcTransport::Role role, WebRtcTransport::SignalingProtocols signaling_protocols);
+ 
++    using InputVideo = std::function<bool(const Frame::Ptr &)>;
++    bool setInputVideo(InputVideo callback);
++
+ protected:
+     ///////WebRtcTransportImp override///////
+     void onStartWebRTC() override;
+@@ -65,6 +69,14 @@ private:
+                  const std::shared_ptr<void> &ownership, const MediaInfo &info, const ProtocolOption &option);
+ 
+ private:
++    void stopInputVideo();
++
++    InputVideo _input_video;
++    Track::Ptr _input_video_track;
++    NtpStamp _input_video_stamp;
++    FrameWriterInterface *_input_video_delegate = nullptr;
++    bool _input_pli_requested = false;
++    bool _input_pli_sent = false;
+     bool _simulcast = false;
+     // 断连续推延时  [AUTO-TRANSLATED:13ad578a]
+     // Discontinuous pushing delay

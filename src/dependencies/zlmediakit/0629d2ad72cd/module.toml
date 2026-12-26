@@ -1,0 +1,52 @@
+# ZLMediaKit：提供内嵌流媒体收发和 WebRTC 会话控制的 C SDK 共享库。
+type = "cmake"
+package_platforms = ["windows-x86_64", "linux-x86_64", "linux-aarch64", "darwin-aarch64"]
+
+[system_dependencies]
+apt = ["libssl-dev", "libsrtp2-dev"]
+brew = ["srtp"] # Homebrew 的 SRTP 配方同时安装其 OpenSSL 依赖。
+
+[source]
+GIT_REPOSITORY = "https://github.com/ZLMediaKit/ZLMediaKit.git"
+GIT_TAG = "0629d2ad72cda3b339b16e1f82042c939b63b2bb" # 与 xxdeploy 的三个 SDK 补丁和已验收源码一致。
+
+[cmake.cache]
+ENABLE_API = true
+ENABLE_SERVER = false # 调用方在 SDK 的 HTTP 监听上注册自己的信令路由。
+ENABLE_PLAYER = false # 仅禁用独立播放器程序，保留 SDK 的 mk_player。
+ENABLE_TESTS = false # 安装 SDK 时跳过上游测试和示例。
+ENABLE_PYTHON = false
+ENABLE_FFMPEG = false # 调用方通过 GStreamer 转码和处理画面。
+ENABLE_X264 = false
+ENABLE_FAAC = false
+ENABLE_VIDEOSTACK = false
+ENABLE_OPENSSL = true
+ENABLE_WEBRTC = true
+ENABLE_HLS = true # SDK 用 MPEG-TS 解复用器读取 HLS 和 HTTP/HTTPS TS。
+ENABLE_SRT = false # 当前交付覆盖 WebRTC、RTSP、RTMP 和 HTTP 系列。
+ENABLE_SCTP = false # WebRTC 交付音视频功能，省去 DataChannel 的 usrsctp 依赖。
+ENABLE_RTPPROXY = false # RTSP 和 WebRTC 各自处理 RTP，会话无需独立 RTP/PS 代理。
+ENABLE_MP4 = false # 文件读写交由 GStreamer。
+CMAKE_DISABLE_FIND_PACKAGE_JEMALLOC = true # 避免自动链接构建机碰巧安装的 allocator。
+
+[platforms.windows-x86_64.cmake.cache]
+ENABLE_MSVC_MT = false # 沿用根入口给定的 MSVC 运行库。
+OPENSSL_USE_STATIC_LIBS = true # Windows 使用与构建工具链兼容的静态依赖和动态 CRT。
+
+[platforms.darwin-aarch64.cmake.cache]
+CMAKE_FIND_FRAMEWORK = "LAST" # 优先匹配依赖前缀中的 SRTP 头文件，避免混入 GStreamer.framework 的头文件。
+
+[[patches]]
+file = "webrtc-input-and-session-c-api.patch" # xxdeploy 的首帧和会话补丁接续修改同一实现，合并后可重新检查已应用的补丁。
+
+[[patches]]
+file = "client-and-listener-lifecycle.patch" # 播放器同线程释放，客户端初始化后仍可加载监听证书。
+
+[[patches]]
+file = "require-webrtc-dependencies.patch" # 缺少 TLS 或 SRTP 时停止构建。
+
+[[patches]]
+file = "build-without-mp4.patch" # 保留媒体轨道的配置解析，补齐录制 C API 的头文件，仅在支持 MP4 时创建对应输出。
+
+[[patches]]
+file = "disable-talk-without-rtpproxy.patch" # talk 依赖 RTPPROXY 的 RtpSender，普通 WebRTC 推流和播放独立注册。

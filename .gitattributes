@@ -24,6 +24,8 @@ uv.lock         text eol=lf
 *.patch  text eol=lf whitespace=-blank-at-eol
 # ViSP 的根 CMakeLists 使用 CRLF；补丁上下文须保留上游换行。
 src/dependencies/visp/3.7.0/darwin-openmp.patch -text
+# ZLMediaKit 的 WebRtcPusher 文件使用 CRLF。
+src/dependencies/zlmediakit/0629d2ad72cd/webrtc-input-and-session-c-api.patch -text
 *.py     text eol=lf
 *.sh     text eol=lf
 *.toml   text eol=lf
