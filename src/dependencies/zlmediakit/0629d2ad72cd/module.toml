@@ -26,7 +26,7 @@ ENABLE_HLS = true # SDK 用 MPEG-TS 解复用器读取 HLS 和 HTTP/HTTPS TS。
 ENABLE_SRT = false # 当前交付覆盖 WebRTC、RTSP、RTMP 和 HTTP 系列。
 ENABLE_SCTP = false # WebRTC 交付音视频功能，省去 DataChannel 的 usrsctp 依赖。
 ENABLE_RTPPROXY = false # RTSP 和 WebRTC 各自处理 RTP，会话无需独立 RTP/PS 代理。
-ENABLE_MP4 = false # 文件读写交由 GStreamer。
+ENABLE_MP4 = true # 保留上游 AVC 和 HEVC 配置解析，供 RTMP 和 HTTP-FLV 拉流使用。
 CMAKE_DISABLE_FIND_PACKAGE_JEMALLOC = true # 避免自动链接构建机碰巧安装的 allocator。
 
 [platforms.windows-x86_64.cmake.cache]
@@ -46,13 +46,4 @@ file = "client-and-listener-lifecycle.patch" # 播放器同线程释放，客户
 file = "require-webrtc-dependencies.patch" # 缺少 TLS 或 SRTP 时停止构建。
 
 [[patches]]
-file = "build-without-mp4.patch" # 保留媒体轨道的配置解析，补齐录制 C API 的头文件，仅在支持 MP4 时创建对应输出。
-
-[[patches]]
-file = "h264-pps-without-mp4.patch" # RTMP 和 HTTP-FLV 共用的配置解析须先读取 PPS 数量，再读取第一个 PPS 的长度。
-
-[[patches]]
 file = "disable-talk-without-rtpproxy.patch" # talk 依赖 RTPPROXY 的 RtpSender，普通 WebRTC 推流和播放独立注册。
-
-[[platforms.windows-x86_64.patches]]
-file = "windows-h264-max-macro.patch" # 避免 Windows 的 max 宏展开 H.264 参数集长度检查。

@@ -2,7 +2,7 @@
 
 用 `autolib_import(TARGET app PRIVATE zlmediakit@0629d2ad72cd)` 链接 `autolib::zlmediakit`。安装包含 `mk_mediakit.h`、共享库 `mk_api` 和供应用接入 WHIP/WHEP 的会话接口。应用提供 HTTP 路由、监听配置和证书。
 
-SDK 保留 WebRTC 音视频推流和播放、RTSP、RTMP、TLS，以及 HLS、HTTP-TS 和直播 FLV。SRT、WebRTC DataChannel、独立 RTP/PS 代理、依赖 RTP/PS 代理的 `talk` 对讲插件以及 MP4/fMP4 由配方关闭。
+SDK 保留 WebRTC 音视频推流和播放、RTSP、RTMP、TLS，以及 HLS、HTTP-TS 和直播 FLV。上游通过 `ENABLE_MP4` 提供 RTMP 和 HTTP-FLV 所需的 AVC 与 HEVC 配置解析。使用 GStreamer 读写本地文件的应用可在 ZLMediaKit 运行配置中将 `protocol.enable_mp4`、`protocol.enable_fmp4` 和 `protocol.enable_hls_fmp4` 设为 `0`。配方关闭 SRT、WebRTC DataChannel、独立 RTP/PS 代理及依赖它的 `talk` 对讲插件。
 
 ## 构建依赖
 
