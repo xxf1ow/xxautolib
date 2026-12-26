@@ -72,6 +72,52 @@ jobs:
           path: build/zlm-ci/zlmediakit-*.tar.gz
           if-no-files-found: error
 
+  darwin:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build and check SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/zlm-ci
+          jq -n '{platforms:[{id:"darwin-aarch64",roots:["zlmediakit"]}]}' > build/zlm-ci/plan.json
+          bash .github/scripts/prepare-darwin.sh --config .github/ci-tools.json --plan build/zlm-ci/plan.json --platform darwin-aarch64 --work-root build/zlm-ci > build/zlm-ci/environment.json
+          brew install srtp
+          openssl_formula=$(brew deps --direct srtp | grep -E '^openssl(@[0-9.]+)?$')
+          export OPENSSL_ROOT_DIR="$(brew --prefix "$openssl_formula")"
+          export CMAKE_PREFIX_PATH="$(brew --prefix srtp):$OPENSSL_ROOT_DIR"
+          export AUTOLIB_INSTALL_ROOT="$PWD/build/zlm-ci/install"
+          cmake_command=$(jq -er .cmake_command build/zlm-ci/environment.json)
+          make_program=$(jq -er .make_program build/zlm-ci/environment.json)
+          deployment_target=$(jq -er .production.darwin.deployment_target .github/ci-tools.json)
+          "$cmake_command" -S . -B build/zlm-ci/native -G 'Unix Makefiles' -DCMAKE_BUILD_TYPE=Release \
+            "-DCMAKE_OSX_DEPLOYMENT_TARGET=$deployment_target" "-DCMAKE_OSX_SYSROOT=$(xcrun --sdk macosx --show-sdk-path)" \
+            "-DCMAKE_C_COMPILER=$(xcrun --find clang)" "-DCMAKE_CXX_COMPILER=$(xcrun --find clang++)" "-DCMAKE_MAKE_PROGRAM=$make_program" \
+            -DBUILD_LIST="zlmediakit@$ZLM_VERSION"
+          "$cmake_command" --build build/zlm-ci/native -- -j4 --jobserver-style=fifo
+          sdk="$AUTOLIB_INSTALL_ROOT/zlmediakit/$ZLM_VERSION"
+          lib="$sdk/lib/libmk_api.dylib"
+          test -s "$sdk/include/mk_mediakit.h"
+          test -s "$sdk/autolib-import.cmake"
+          test "$(xcrun lipo -archs "$lib")" = arm64
+          xcrun otool -L "$lib"
+          xcrun nm -gU "$lib" > build/zlm-ci/symbols.txt
+          for symbol in mk_webrtc_get_answer_sdp_with_session mk_webrtc_get_push_answer_sdp_with_session mk_webrtc_close_session; do
+            grep -E " [Tt] _${symbol}$" build/zlm-ci/symbols.txt
+          done
+          tar -czf "build/zlm-ci/zlmediakit-${ZLM_VERSION}-darwin-aarch64.tar.gz" -C "$AUTOLIB_INSTALL_ROOT" .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zlmediakit-darwin-aarch64
+          path: build/zlm-ci/zlmediakit-*.tar.gz
+          if-no-files-found: error
+
   windows:
     runs-on: windows-2022
     timeout-minutes: 60
