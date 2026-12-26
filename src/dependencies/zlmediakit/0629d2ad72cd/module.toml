@@ -27,6 +27,7 @@ ENABLE_SRT = false # 当前交付覆盖 WebRTC、RTSP、RTMP 和 HTTP 系列。
 ENABLE_SCTP = false # WebRTC 交付音视频功能，省去 DataChannel 的 usrsctp 依赖。
 ENABLE_RTPPROXY = false # RTSP 和 WebRTC 各自处理 RTP，会话无需独立 RTP/PS 代理。
 ENABLE_MP4 = true # 保留上游 AVC 和 HEVC 配置解析，供 RTMP 和 HTTP-FLV 拉流使用。
+ENABLE_OBJCOPY = false # SDK 只安装可链接的库，单独的 .so.debug 不能用于动态符号检查。
 CMAKE_DISABLE_FIND_PACKAGE_JEMALLOC = true # 避免自动链接构建机碰巧安装的 allocator。
 
 [platforms.windows-x86_64.cmake.cache]
