@@ -34,7 +34,7 @@ on:
         type: boolean
         default: false
       promote_accepted_zlmediakit:
-        description: Package the accepted ZLMediaKit Linux x64 SDK from run 51963522196
+        description: Promote the verified four-platform ZLMediaKit SDK archives
         type: boolean
         default: false
 
@@ -95,8 +95,8 @@ jobs:
           PROMOTE_ACCEPTED_ZLM: ${{ inputs.promote_accepted_zlmediakit }}
         run: |
           set -euo pipefail
-          if [[ "$PROMOTE_ACCEPTED_ZLM" == true && ( "$GITHUB_REF" != refs/heads/task/zlmediakit-sdk || "$SELECTED_PLATFORMS" != all || "$SELECTED_MODULES" != zlmediakit@0629d2ad72cd || -n "$SELECTED_WINDOWS_MODULES" ) ]]; then
-            echo 'Accepted SDK promotion requires task/zlmediakit-sdk and the four-platform ZLMediaKit build.' >&2
+          if [[ "$PROMOTE_ACCEPTED_ZLM" == true && ( "$GITHUB_REF" != refs/heads/task/zlmediakit-build-depends || "$SELECTED_PLATFORMS" != all || "$SELECTED_MODULES" != zlmediakit@0629d2ad72cd || -n "$SELECTED_WINDOWS_MODULES" || "$REQUIRE_CACHED_DEPENDENCIES" == true ) ]]; then
+            echo 'Accepted SDK promotion requires task/zlmediakit-build-depends and the four-platform ZLMediaKit build.' >&2
             exit 1
           fi
           if [[ "$REQUIRE_CACHED_DEPENDENCIES" == true && ( -n "$SELECTED_WINDOWS_MODULES" || ! "$SELECTED_MODULES" =~ ^[A-Za-z0-9][A-Za-z0-9_.+-]*@[A-Za-z0-9][A-Za-z0-9_.+-]*$ ) ]]; then
@@ -145,6 +145,7 @@ jobs:
       run:
         shell: bash
     env:
+      PROMOTE_ACCEPTED_ZLM: ${{ inputs.promote_accepted_zlmediakit }}
       LC_ALL: C.UTF-8
       PLATFORM: ${{ matrix.platform }}
       WORK_ROOT: ${{ github.workspace }}/build/ci/${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.platform }}
@@ -158,7 +159,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: ${{ inputs.promote_accepted_zlmediakit && matrix.platform == 'linux-x86_64' && '0' || '1' }}
+          fetch-depth: ${{ inputs.promote_accepted_zlmediakit && '0' || '1' }}
       - uses: actions/download-artifact@v8
         with:
           name: ci-plan-${{ github.run_id }}-${{ github.run_attempt }}
@@ -189,44 +190,43 @@ jobs:
           run-id: 51963522196
           artifact-ids: 17917288878
           path: ${{ env.WORK_ROOT }}/accepted
-      - name: Restore accepted Linux x64 SDK
-        if: ${{ inputs.promote_accepted_zlmediakit && matrix.platform == 'linux-x86_64' }}
-        run: |
-          set -euo pipefail
-          git diff --exit-code e2b8cc469594764c70031fd493aafa9fc98ceb53 HEAD -- CMakeLists.txt src/autolib-builder src/dependencies/libsrtp src/dependencies/zlmediakit
-          archive="$WORK_ROOT/accepted/zlmediakit-0629d2ad72cd-linux-x86_64.tar.gz"
-          printf '%s  %s\n' 5ee67e6f0cb476d31bda767ee7ef11de0669e9219e047dc84937c3bb1b92259d "$archive" | sha256sum -c
-          test ! -e "$WORK_ROOT/install/libsrtp"
-          test ! -e "$WORK_ROOT/install/zlmediakit"
-          tar -xzf "$archive" -C "$WORK_ROOT/install" ./libsrtp ./zlmediakit
+      - name: Restore accepted SDK
+        if: ${{ inputs.promote_accepted_zlmediakit }}
+        env:
+          CMAKE_COMMAND: ${{ steps.environment.outputs.cmake_command }}
+        run: '"$AUTOLIB_ZLM_TEST_PYTHON" .github/scripts/promote-zlmediakit.py restore "$PLATFORM" "$WORK_ROOT" "$CMAKE_COMMAND"'
       - name: Produce dependency layers
         env: *linux_ci
         run: |
           set -euo pipefail
-          accepted=()
-          if [[ '${{ inputs.promote_accepted_zlmediakit }}' == true && "$PLATFORM" == linux-x86_64 ]]; then
-            accepted=(--accepted-install=libsrtp@2.8.3,zlmediakit@0629d2ad72cd)
+          arguments=(run)
+          if [[ "${PROMOTE_ACCEPTED_ZLM:-false}" == true ]]; then
+            arguments+=(--accepted-install=libsrtp@2.8.3,zlmediakit@0629d2ad72cd)
           fi
           layers=$(jq -er --arg platform "$PLATFORM" '.platforms[] | select(.id == $platform) | .layers | length' build/ci-input/plan.json)
           for ((index=0; index<layers; index++)); do
-            "$WORK_ROOT/autolib-ci" run --repository "$GITHUB_REPOSITORY" --source-root "$GITHUB_WORKSPACE" --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform "$PLATFORM" --layer "layer$index" --work-root "$WORK_ROOT" --importer-file "$WORK_ROOT/install/autolib-importer-$PLATFORM" --cmake-command "$CMAKE_COMMAND" --make-program "$MAKE_PROGRAM" --budget "$BUDGET" "${accepted[@]}"
+            "$WORK_ROOT/autolib-ci" "${arguments[@]}" --repository "$GITHUB_REPOSITORY" --source-root "$GITHUB_WORKSPACE" --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform "$PLATFORM" --layer "layer$index" --work-root "$WORK_ROOT" --importer-file "$WORK_ROOT/install/autolib-importer-$PLATFORM" --cmake-command "$CMAKE_COMMAND" --make-program "$MAKE_PROGRAM" --budget "$BUDGET"
           done
       - name: Check packaged SDK against accepted library
-        if: ${{ inputs.promote_accepted_zlmediakit && matrix.platform == 'linux-x86_64' }}
-        env: *linux_ci
-        run: |
-          set -euo pipefail
-          archive=zlmediakit-0629d2ad72cd-linux-x86_64.tar.zst
-          evidence="$WORK_ROOT/evidence/accepted-sdk"
-          mkdir -p "$evidence"
-          (cd "$evidence" && "$CMAKE_COMMAND" -E tar xf "$WORK_ROOT/packaged/$archive/$archive")
-          library="$evidence/zlmediakit/0629d2ad72cd/lib/libmk_api.so"
-          printf '%s  %s\n' 9f6f6e86cc00bc959ae392b5bae987f9747283d00b5d27980a1b34ccdf20bf9e "$library" | sha256sum -c | tee "$evidence/mk_api.log"
+        if: ${{ inputs.promote_accepted_zlmediakit }}
+        env:
+          CMAKE_COMMAND: ${{ steps.environment.outputs.cmake_command }}
+        run: '"$AUTOLIB_ZLM_TEST_PYTHON" .github/scripts/promote-zlmediakit.py verify "$PLATFORM" "$WORK_ROOT" "$CMAKE_COMMAND"'
       - name: Verify selected work
         env: *linux_ci
         run: |
           set -euo pipefail
           "$WORK_ROOT/autolib-ci" run --repository "$GITHUB_REPOSITORY" --source-root "$GITHUB_WORKSPACE" --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform "$PLATFORM" --layer verify --work-root "$WORK_ROOT" --importer-file "$WORK_ROOT/install/autolib-importer-$PLATFORM" --cmake-command "$CMAKE_COMMAND" --make-program "$MAKE_PROGRAM" --budget "$BUDGET"
+      - name: Retain verified SDK candidates
+        if: ${{ inputs.promote_accepted_zlmediakit }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: zlm-staged-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.platform }}
+          path: |
+            ${{ env.WORK_ROOT }}/accepted/
+            ${{ env.WORK_ROOT }}/packaged/*.tar.zst/*.tar.zst
+            ${{ env.WORK_ROOT }}/results/*.json
+          if-no-files-found: error
       - name: Retain platform result
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -258,6 +258,7 @@ jobs:
       run:
         shell: bash
     env:
+      PROMOTE_ACCEPTED_ZLM: ${{ inputs.promote_accepted_zlmediakit }}
       PLATFORM: darwin-aarch64
       WORK_ROOT: ${{ github.workspace }}/build/ci/${{ github.run_id }}-${{ github.run_attempt }}/darwin-aarch64
     steps:
@@ -265,6 +266,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: ${{ inputs.promote_accepted_zlmediakit && '0' || '1' }}
       - uses: actions/download-artifact@v8
         with:
           name: ci-plan-${{ github.run_id }}-${{ github.run_attempt }}
@@ -293,18 +295,42 @@ jobs:
           "$WORK_ROOT/autolib-ci" run --repository "$GITHUB_REPOSITORY" --source-root "$GITHUB_WORKSPACE" --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform "$PLATFORM" --layer prepare --work-root "$WORK_ROOT" --importer-file "$WORK_ROOT/install/autolib-importer-$PLATFORM" --cmake-command "$CMAKE_COMMAND" --make-program "$MAKE_PROGRAM" --budget "$BUDGET"
       - uses: ./.github/actions/zlmediakit-smoke
         if: ${{ inputs.modules == 'all' || contains(inputs.modules, 'zlmediakit') }}
+      - name: Restore accepted SDK
+        if: ${{ inputs.promote_accepted_zlmediakit }}
+        env:
+          CMAKE_COMMAND: ${{ steps.environment.outputs.cmake_command }}
+        run: '"$AUTOLIB_ZLM_TEST_PYTHON" .github/scripts/promote-zlmediakit.py restore "$PLATFORM" "$WORK_ROOT" "$CMAKE_COMMAND"'
       - name: Produce dependency layers
         env: *darwin_ci
         run: |
           set -euo pipefail
+          arguments=(run)
+          if [[ "${PROMOTE_ACCEPTED_ZLM:-false}" == true ]]; then
+            arguments+=(--accepted-install=libsrtp@2.8.3,zlmediakit@0629d2ad72cd)
+          fi
           layers=$(jq -er --arg platform "$PLATFORM" '.platforms[] | select(.id == $platform) | .layers | length' build/ci-input/plan.json)
           for ((index=0; index<layers; index++)); do
-            "$WORK_ROOT/autolib-ci" run --repository "$GITHUB_REPOSITORY" --source-root "$GITHUB_WORKSPACE" --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform "$PLATFORM" --layer "layer$index" --work-root "$WORK_ROOT" --importer-file "$WORK_ROOT/install/autolib-importer-$PLATFORM" --cmake-command "$CMAKE_COMMAND" --make-program "$MAKE_PROGRAM" --budget "$BUDGET"
+            "$WORK_ROOT/autolib-ci" "${arguments[@]}" --repository "$GITHUB_REPOSITORY" --source-root "$GITHUB_WORKSPACE" --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform "$PLATFORM" --layer "layer$index" --work-root "$WORK_ROOT" --importer-file "$WORK_ROOT/install/autolib-importer-$PLATFORM" --cmake-command "$CMAKE_COMMAND" --make-program "$MAKE_PROGRAM" --budget "$BUDGET"
           done
+      - name: Check packaged SDK against accepted library
+        if: ${{ inputs.promote_accepted_zlmediakit }}
+        env:
+          CMAKE_COMMAND: ${{ steps.environment.outputs.cmake_command }}
+        run: '"$AUTOLIB_ZLM_TEST_PYTHON" .github/scripts/promote-zlmediakit.py verify "$PLATFORM" "$WORK_ROOT" "$CMAKE_COMMAND"'
       - name: Verify selected work
         env: *darwin_ci
         run: >-
           "$WORK_ROOT/autolib-ci" run --repository "$GITHUB_REPOSITORY" --source-root "$GITHUB_WORKSPACE" --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform "$PLATFORM" --layer verify --work-root "$WORK_ROOT" --importer-file "$WORK_ROOT/install/autolib-importer-$PLATFORM" --cmake-command "$CMAKE_COMMAND" --make-program "$MAKE_PROGRAM" --budget "$BUDGET"
+      - name: Retain verified SDK candidates
+        if: ${{ inputs.promote_accepted_zlmediakit }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: zlm-staged-${{ github.run_id }}-${{ github.run_attempt }}-darwin-aarch64
+          path: |
+            ${{ env.WORK_ROOT }}/accepted/
+            ${{ env.WORK_ROOT }}/packaged/*.tar.zst/*.tar.zst
+            ${{ env.WORK_ROOT }}/results/*.json
+          if-no-files-found: error
       - name: Retain platform result
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -338,6 +364,7 @@ jobs:
       run:
         shell: pwsh
     env:
+      PROMOTE_ACCEPTED_ZLM: ${{ inputs.promote_accepted_zlmediakit }}
       # libiconv 的 libtool 重链接会把构建路径和安装路径拼在一起。
       WORK_ROOT: ${{ github.workspace }}/build/w/${{ github.run_id }}-${{ github.run_attempt }}
     steps:
@@ -345,6 +372,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: ${{ inputs.promote_accepted_zlmediakit && '0' || '1' }}
       - uses: actions/download-artifact@v8
         with:
           name: ci-plan-${{ github.run_id }}-${{ github.run_attempt }}
@@ -371,15 +399,33 @@ jobs:
           CMAKE_COMMAND: ${{ steps.environment.outputs.cmake_command }}
         run: >-
           & "$env:WORK_ROOT/autolib-ci.exe" run --repository $env:GITHUB_REPOSITORY --source-root $env:GITHUB_WORKSPACE --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform windows-x86_64 --layer prepare --work-root $env:WORK_ROOT --importer-file "$env:WORK_ROOT/install/autolib-importer-windows-x86_64.exe" --cmake-command $env:CMAKE_COMMAND
+      - name: Restore accepted SDK
+        if: ${{ inputs.promote_accepted_zlmediakit }}
+        env:
+          CMAKE_COMMAND: ${{ steps.environment.outputs.cmake_command }}
+        run: |
+          & $env:AUTOLIB_ZLM_TEST_PYTHON .github/scripts/promote-zlmediakit.py restore windows-x86_64 $env:WORK_ROOT $env:CMAKE_COMMAND
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Produce dependency layers
         env: *windows_ci
         run: |
           $plan = Get-Content build/ci-input/plan.json -Raw | ConvertFrom-Json
           $platform = @($plan.platforms | Where-Object id -eq 'windows-x86_64')[0]
+          $accepted = @()
+          if ($env:PROMOTE_ACCEPTED_ZLM -eq 'true') {
+            $accepted = @('--accepted-install=libsrtp@2.8.3,zlmediakit@0629d2ad72cd')
+          }
           for ($index = 0; $index -lt $platform.layers.Count; $index++) {
-            & "$env:WORK_ROOT/autolib-ci.exe" run --repository $env:GITHUB_REPOSITORY --source-root $env:GITHUB_WORKSPACE --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform windows-x86_64 --layer "layer$index" --work-root $env:WORK_ROOT --importer-file "$env:WORK_ROOT/install/autolib-importer-windows-x86_64.exe" --cmake-command $env:CMAKE_COMMAND
+            & "$env:WORK_ROOT/autolib-ci.exe" run --repository $env:GITHUB_REPOSITORY --source-root $env:GITHUB_WORKSPACE --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform windows-x86_64 --layer "layer$index" --work-root $env:WORK_ROOT --importer-file "$env:WORK_ROOT/install/autolib-importer-windows-x86_64.exe" --cmake-command $env:CMAKE_COMMAND @accepted
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+      - name: Check packaged SDK against accepted library
+        if: ${{ inputs.promote_accepted_zlmediakit }}
+        env:
+          CMAKE_COMMAND: ${{ steps.environment.outputs.cmake_command }}
+        run: |
+          & $env:AUTOLIB_ZLM_TEST_PYTHON .github/scripts/promote-zlmediakit.py verify windows-x86_64 $env:WORK_ROOT $env:CMAKE_COMMAND
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify selected work
         env: *windows_ci
         run: >-
@@ -413,6 +459,18 @@ jobs:
           $entry = "https://gitee.com/$env:GITEE_REPOSITORY/releases/download/$tag/autolib.cmake"
           & $env:CMAKE_COMMAND "-DSOURCE_ROOT=$env:GITHUB_WORKSPACE" "-DVALIDATION_ROOT=$env:WORK_ROOT/logs/download" "-DENTRY_URL=$entry" "-DGENERATOR=$($windows.generator)" "-DGENERATOR_PLATFORM=$($windows.platform)" "-DGENERATOR_TOOLSET=$($windows.toolset)" "-DCMAKE_GENERATOR_INSTANCE=$env:AUTOLIB_WINDOWS_VS_INSTANCE" "-DCMAKE_MSVC_RUNTIME_LIBRARY=$($windows.runtime)" "-DMODULES=$modules" -P tests/autolib/run-github.cmake
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retain verified SDK candidates
+        if: ${{ inputs.promote_accepted_zlmediakit }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: zlm-staged-${{ github.run_id }}-${{ github.run_attempt }}-windows-x86_64
+          path: |
+            ${{ env.WORK_ROOT }}/accepted/
+            ${{ env.WORK_ROOT }}/packaged/*.tar.zst/*.tar.zst
+            ${{ env.WORK_ROOT }}/results/*.json
+            ${{ env.WORK_ROOT }}/install/autolib.cmake
+            ${{ env.WORK_ROOT }}/install/autolib-importer-windows-x86_64.exe
+          if-no-files-found: error
       - name: Retain platform result
         if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -432,8 +490,89 @@ jobs:
             ${{ env.WORK_ROOT }}/evidence/**/*.txt
           if-no-files-found: warn
 
+  clean_windows_sdk:
+    needs: windows
+    if: ${{ inputs.promote_accepted_zlmediakit }}
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: ci-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/ci-input
+      - uses: actions/download-artifact@v8
+        with:
+          name: zlm-staged-${{ github.run_id }}-${{ github.run_attempt }}-windows-x86_64
+          path: build/staged-sdk
+      - name: Prepare consumer toolchain
+        id: tools
+        run: |
+          $settings = ./.github/scripts/prepare-windows.ps1 -Config .github/ci-tools.json -Plan build/ci-input/plan.json -Platform windows-x86_64 -WorkRoot build/clean-sdk | ConvertFrom-Json
+          "cmake_command=$($settings.cmake_command)" >> $env:GITHUB_OUTPUT
+      - name: Consume the verified Windows SDK archive
+        env:
+          CMAKE_COMMAND: ${{ steps.tools.outputs.cmake_command }}
+        run: ./.github/scripts/check-zlmediakit-windows-consumption.ps1 -Stage build/staged-sdk -WorkRoot build/clean-sdk -CMake $env:CMAKE_COMMAND
+
+  publish_accepted_sdk:
+    needs: [linux, darwin, windows, clean_windows_sdk]
+    if: ${{ inputs.promote_accepted_zlmediakit }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: ci-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/ci-input
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: zlm-staged-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: build/staged-sdk
+      - name: Build cache tool
+        run: |
+          mkdir -p build/tools
+          cmake -P src/autolib-builder/go-sdk.cmake -- build -mod=readonly -trimpath -o build/tools/autolib-ci ./src/autolib-ci
+      - name: Store the verified SDK archives
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITEE_REPOSITORY: ${{ vars.GITEE_REPOSITORY }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/published-results
+          attempt="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          for platform in linux-x86_64 linux-aarch64 darwin-aarch64 windows-x86_64; do
+            work="$GITHUB_WORKSPACE/build/ci/$attempt/$platform"
+            if [[ "$platform" == windows-x86_64 ]]; then
+              work="$GITHUB_WORKSPACE/build/w/$attempt"
+            fi
+            mkdir -p "$work"
+            stage="build/staged-sdk/zlm-staged-$attempt-$platform"
+            cp -R "$stage/packaged" "$stage/results" "$work/"
+            build/tools/autolib-ci run --repository "$GITHUB_REPOSITORY" --source-root "$GITHUB_WORKSPACE" --plan build/ci-input/plan.json --cache build/ci-input/cache.json --run-identity build/ci-input/run.json --platform "$platform" --layer publish-accepted --work-root "$work"
+            cp "$work/results/$platform.json" build/published-results/
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zlm-published-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/published-results/*.json
+          if-no-files-found: error
+
   finalize:
-    needs: [plan, linux, windows, darwin]
+    needs: [plan, linux, windows, darwin, publish_accepted_sdk]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -447,12 +586,18 @@ jobs:
           name: ci-plan-${{ github.run_id }}-${{ github.run_attempt }}
           path: build/ci-input
       - name: Collect available results
-        if: ${{ needs.plan.outputs.linux == 'true' || needs.plan.outputs.windows == 'true' || needs.plan.outputs.darwin == 'true' }}
+        if: ${{ !inputs.promote_accepted_zlmediakit && (needs.plan.outputs.linux == 'true' || needs.plan.outputs.windows == 'true' || needs.plan.outputs.darwin == 'true') }}
         uses: actions/download-artifact@v8
         with:
           pattern: ci-result-${{ github.run_id }}-${{ github.run_attempt }}-*
           path: build/ci-results
           merge-multiple: true
+      - name: Collect promoted SDK results
+        if: ${{ inputs.promote_accepted_zlmediakit && needs.publish_accepted_sdk.result == 'success' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: zlm-published-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/ci-results
       - name: Build CI tool
         if: ${{ always() && !cancelled() }}
         run: cmake -P src/autolib-builder/go-sdk.cmake -- build -mod=readonly -trimpath -o build/tools/autolib-ci ./src/autolib-ci

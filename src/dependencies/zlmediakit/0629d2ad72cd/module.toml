@@ -1,7 +1,7 @@
 # ZLMediaKit：提供内嵌流媒体收发和 WebRTC 会话控制的 C SDK 共享库。
 type = "cmake"
 package_platforms = ["windows-x86_64", "linux-x86_64", "linux-aarch64", "darwin-aarch64"]
-depends = ["libsrtp@2.8.3"] # 四个平台共用同一个固定版本与 OpenSSL 后端。
+build_depends = ["libsrtp@2.8.3"] # 四个平台共用同一个固定版本与 OpenSSL 后端。
 
 [source]
 GIT_REPOSITORY = "https://github.com/ZLMediaKit/ZLMediaKit.git"

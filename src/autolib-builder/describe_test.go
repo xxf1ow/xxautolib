@@ -17,7 +17,7 @@ func TestPlatformSelection(t *testing.T) {
 	for _, item := range []struct{ name, extra, platforms string }{
 		{"shared", "", "'linux-x86_64','darwin-aarch64'"},
 		{"good", "depends=['shared@1.0']\n", "'linux-x86_64','darwin-aarch64'"},
-		{"bad", "depends=['shared@1.0','blocked@1.0']\n", "'darwin-aarch64'"},
+		{"bad", "depends=['shared@1.0']\nbuild_depends=['blocked@1.0']\n", "'darwin-aarch64'"},
 		{"blocked", "", "'linux-x86_64'"},
 	} {
 		definitionFile(t, root, item.name, "cmake", "package_platforms=["+item.platforms+"]\n"+item.extra+testSource)
@@ -65,13 +65,14 @@ func TestPlatformSelection(t *testing.T) {
 			request := "broken"
 			switch kind {
 			case "missing dependency":
-				body += "depends=['absent@1.0']\n"
+				body += "build_depends=['absent@1.0']\n"
 			case "cycle":
-				body += "depends=['broken@1.0']\n"
+				body += "build_depends=['dep@1.0']\n"
+				definitionFile(t, r, "dep", "cmake", "depends=['broken@1.0']\n"+testSource)
 			case "bad TOML":
 				body += "unknown=true\n"
 			case "version conflict":
-				body += "depends=['dep@1','dep@2']\n"
+				body += "depends=['dep@1']\nbuild_depends=['dep@2']\n"
 				for _, v := range []string{"1", "2"} {
 					definitionVersionFile(t, r, "dep", v, "cmake", "package_platforms=['linux-x86_64']\n"+testSource)
 				}

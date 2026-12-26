@@ -13,6 +13,10 @@ import (
 
 func TestCICacheLifecycle(t *testing.T) {
 	f := cacheRunFixture(t)
+	buildOnlyRecipe := "src/dependencies/eigen/5/module.toml"
+	writeCIFixture(t, f.options.SourceRoot, buildOnlyRecipe, strings.Replace(mustReadText(t, filepath.Join(f.options.SourceRoot, buildOnlyRecipe)), "depends=['dep@1']", "build_depends=['dep@1']", 1))
+	buildOnlyAdapter := "src/dependencies/eigen/5/autolib-import.cmake"
+	writeCIFixture(t, f.options.SourceRoot, buildOnlyAdapter, strings.Replace(mustReadText(t, filepath.Join(f.options.SourceRoot, buildOnlyAdapter)), "target_link_libraries(autolib::eigen INTERFACE autolib::dep)\n", "", 1))
 	producer := filepath.Join(f.options.SourceRoot, "build/queue-producer")
 	writeCIFixture(t, producer, "CMakeLists.txt", "cmake_minimum_required(VERSION 3.20)\nproject(queue_payload CXX)\nadd_library(queue_payload STATIC value.cpp)\n")
 	writeCIFixture(t, producer, "value.cpp", "int fixture_queue_value() {return 73;}\n")
@@ -45,7 +49,10 @@ func TestCICacheLifecycle(t *testing.T) {
 	consumer := "tests/autolib/CMakeLists.txt"
 	writeCIFixture(t, f.options.SourceRoot, consumer, mustReadText(t, filepath.Join(f.options.SourceRoot, consumer))+"\nif(ROOT_PACKAGES STREQUAL \"queue@1\")\nfile(GENERATE OUTPUT \"${CMAKE_BINARY_DIR}/link-inputs-$<CONFIG>.txt\" CONTENT \"$<TARGET_FILE:autolib::queue>\\n\")\nendif()\n")
 	smoke := "tests/autolib/smoke.cpp"
-	writeCIFixture(t, f.options.SourceRoot, smoke, "extern int fixture_queue_value();\n"+strings.Replace(mustReadText(t, filepath.Join(f.options.SourceRoot, smoke)), `std::puts("queue=1");`, `std::puts("queue=1"); if(fixture_queue_value()!=73) return 1;`, 1))
+	smokeSource := strings.Replace(mustReadText(t, filepath.Join(f.options.SourceRoot, smoke)), `std::puts("queue=1");`, `std::puts("queue=1"); if(fixture_queue_value()!=73) return 1;`, 1)
+	smokeSource = strings.Replace(smokeSource, " static_assert(FIXTURE_DEP==1);\n std::printf", "#if EXPECTED_EIGEN == 5\n#ifdef FIXTURE_DEP\n#error Build-only dependency reached the consumer\n#endif\n std::puts(\"eigen=5\");\n#else\n static_assert(FIXTURE_DEP==1);\n std::printf", 1)
+	smokeSource = strings.Replace(smokeSource, "FIXTURE_EIGEN,FIXTURE_DEP);\n#else", "FIXTURE_EIGEN,FIXTURE_DEP);\n#endif\n#else", 1)
+	writeCIFixture(t, f.options.SourceRoot, smoke, "extern int fixture_queue_value();\n"+smokeSource)
 	platform, selection := f.options.Platform, "eigen@3,eigen@5,queue@1"
 	f.plan, err = planCI(context.Background(), ciPlanOptions{SourceRoot: f.options.SourceRoot, BuilderFile: filepath.Join(f.options.SourceRoot, "tools/builder"), Platforms: &platform, Modules: &selection})
 	if err != nil {

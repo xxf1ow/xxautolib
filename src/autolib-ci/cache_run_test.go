@@ -191,6 +191,11 @@ func TestCICacheRunReuse(t *testing.T) {
 func TestCICacheRunPromotesAcceptedInstall(t *testing.T) {
 	f := cacheRunFixture(t)
 	runCacheFixture(t, &f)
+	const archive = "eigen-3-any-any.tar.zst"
+	before, err := f.release.client.Snapshot(context.Background(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	accepted := t.TempDir()
 	for _, name := range []string{"dep/1", "eigen/3"} {
 		if err := os.CopyFS(filepath.Join(accepted, name), os.DirFS(filepath.Join(f.options.WorkRoot, "install", name))); err != nil {
@@ -216,6 +221,27 @@ func TestCICacheRunPromotesAcceptedInstall(t *testing.T) {
 		}
 	}
 	result := f.result(t)
+	for _, item := range result.Packages {
+		ref := item.Slot.Name + "@" + item.Slot.Version
+		if strings.Contains(","+f.options.AcceptedInstall+",", ","+ref+",") && item.Status != "staged" {
+			t.Fatalf("accepted package was written before final archive verification: %+v", item)
+		}
+	}
+	staged := filepath.Join(f.options.WorkRoot, "packaged", archive, archive)
+	original := mustReadText(t, staged)
+	writeCIFixture(t, filepath.Dir(staged), archive, original+"corruption")
+	if err := f.runLayer("publish-accepted"); err == nil {
+		t.Fatal("corrupted staged archive was accepted")
+	}
+	after, err := f.release.client.Snapshot(context.Background(), false)
+	if err != nil || !reflect.DeepEqual(before.Records[archive], after.Records[archive]) {
+		t.Fatalf("existing SDK changed before validation: %v", err)
+	}
+	writeCIFixture(t, filepath.Dir(staged), archive, original)
+	if err := f.runLayer("publish-accepted"); err != nil {
+		t.Fatal(err)
+	}
+	result = f.result(t)
 	if err := finalizeCI(f.plan, f.options.Repository, f.identity, []ciPlatformResult{result}); err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +257,6 @@ func TestCICacheRunPromotesAcceptedInstall(t *testing.T) {
 			t.Fatalf("changed accepted payload retained the cached producer: %+v", item)
 		}
 	}
-	const archive = "eigen-3-any-any.tar.zst"
 	extract := t.TempDir()
 	command := exec.Command(f.options.CMakeCommand, "-E", "tar", "xf", filepath.Join(f.options.WorkRoot, "packaged", archive, archive))
 	command.Dir = extract
