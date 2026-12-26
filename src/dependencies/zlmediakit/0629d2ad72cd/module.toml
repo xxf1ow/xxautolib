@@ -4,7 +4,7 @@ package_platforms = ["windows-x86_64", "linux-x86_64", "linux-aarch64", "darwin-
 
 [system_dependencies]
 apt = ["libssl-dev", "libsrtp2-dev"]
-brew = ["srtp"] # Homebrew 的 SRTP 配方同时安装其 OpenSSL 依赖。
+brew = ["srtp", "openssl@4"] # 将 Homebrew 的 SRTP 和对应的 OpenSSL 前缀分别交给 CMake。
 
 [source]
 GIT_REPOSITORY = "https://github.com/ZLMediaKit/ZLMediaKit.git"
@@ -35,6 +35,8 @@ OPENSSL_USE_STATIC_LIBS = true # Windows 使用与构建工具链兼容的静态
 
 [platforms.darwin-aarch64.cmake.cache]
 CMAKE_FIND_FRAMEWORK = "LAST" # 优先匹配依赖前缀中的 SRTP 头文件，避免混入 GStreamer.framework 的头文件。
+OPENSSL_USE_STATIC_LIBS = true # 发行用 SDK 不应依赖构建机的 Homebrew 动态库路径。
+SRTP_USE_STATIC_LIBS = true
 
 [[patches]]
 file = "webrtc-input-and-session-c-api.patch" # xxdeploy 的首帧和会话补丁接续修改同一实现，合并后可重新检查已应用的补丁。
@@ -47,3 +49,12 @@ file = "require-webrtc-dependencies.patch" # 缺少 TLS 或 SRTP 时停止构建
 
 [[patches]]
 file = "disable-talk-without-rtpproxy.patch" # talk 依赖 RTPPROXY 的 RtpSender，普通 WebRTC 推流和播放独立注册。
+
+[[patches]]
+file = "install-sdk-notices.patch" # 随 SDK 分发上游及静态链接依赖的许可文件。
+
+[[platforms.darwin-aarch64.patches]]
+file = "darwin-static-srtp.patch" # 指定 SRTP 静态归档的文件名，避免同时安装动态库时误选。
+
+[[platforms.windows-x86_64.patches]]
+file = "windows-ci-dependencies.patch" # CI 专用依赖前缀仅供 ZLMediaKit 查询。

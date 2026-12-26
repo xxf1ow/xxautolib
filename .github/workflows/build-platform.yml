@@ -37,6 +37,20 @@ on:
 permissions:
   contents: read
 
+env:
+  # GitHub-hosted runners use the upstream GitHub mirrors at the same gitlinks.
+  GIT_CONFIG_COUNT: '5'
+  GIT_CONFIG_KEY_0: url.https://github.com/ZLMediaKit/ZLToolKit.insteadOf
+  GIT_CONFIG_VALUE_0: https://gitee.com/xia-chu/ZLToolKit
+  GIT_CONFIG_KEY_1: url.https://github.com/ireader/media-server.insteadOf
+  GIT_CONFIG_VALUE_1: https://gitee.com/ireader/media-server
+  GIT_CONFIG_KEY_2: url.https://github.com/open-source-parsers/jsoncpp.git.insteadOf
+  GIT_CONFIG_VALUE_2: https://gitee.com/mirrors/jsoncpp.git
+  GIT_CONFIG_KEY_3: url.https://github.com/1002victor/zlm_webassist.insteadOf
+  GIT_CONFIG_VALUE_3: https://gitee.com/victor1002/zlm_webassist
+  GIT_CONFIG_KEY_4: url.https://github.com/pybind/pybind11.git.insteadOf
+  GIT_CONFIG_VALUE_4: https://gitee.com/mirrors/pybind11.git
+
 concurrency:
   group: ${{ github.repository }}-autolib-release
   cancel-in-progress: false
@@ -292,6 +306,13 @@ jobs:
         run: |
           $settings = ./.github/scripts/prepare-windows.ps1 -Config .github/ci-tools.json -Plan build/ci-input/plan.json -Platform windows-x86_64 -WorkRoot $env:WORK_ROOT | ConvertFrom-Json
           "cmake_command=$($settings.cmake_command)" >> $env:GITHUB_OUTPUT
+      - name: Prepare ZLMediaKit TLS and SRTP libraries
+        run: |
+          $plan = Get-Content build/ci-input/plan.json -Raw | ConvertFrom-Json
+          $platform = $plan.platforms | Where-Object id -eq 'windows-x86_64'
+          if ($platform.description.modules.name -contains 'zlmediakit') {
+            ./.github/scripts/prepare-zlmediakit-windows.ps1 -WorkRoot $env:WORK_ROOT -VSInstance $env:AUTOLIB_WINDOWS_VS_INSTANCE
+          }
       - name: Prepare platform
         env: &windows_ci
           GITHUB_TOKEN: ${{ github.token }}
