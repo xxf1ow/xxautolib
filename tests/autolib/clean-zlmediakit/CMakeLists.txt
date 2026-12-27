@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.20)
 project(zlmediakit_consumer LANGUAGES C CXX)
 
+# The Windows runner image has an OpenSSL SDK outside the consumer's package root.
+set(CMAKE_FIND_ROOT_PATH "${SDK_ROOT}")
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+
 include("${SDK_ROOT}/autolib.cmake")
 if(LIBSRTP_PROBE)
     add_executable(probe libsrtp.c)

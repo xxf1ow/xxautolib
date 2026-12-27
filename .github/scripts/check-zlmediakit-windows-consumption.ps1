@@ -34,18 +34,8 @@ $libsrtp = Join-Path $WorkRoot 'libsrtp-sdk'
 Import-SdkArchive 'zlmediakit-0629d2ad72cd-windows-x86_64.tar.zst' $zlmediakit
 Import-SdkArchive 'libsrtp-2.8.3-windows-x86_64.tar.zst' $libsrtp
 
-Remove-Item Env:OPENSSL_ROOT_DIR, Env:OpenSSL_DIR, Env:CMAKE_PREFIX_PATH, Env:PKG_CONFIG_PATH -ErrorAction SilentlyContinue
-$env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch '(?i)openssl|vcpkg|msys64' }) -join ';'
-$excluded = @(
-    (Join-Path $env:ProgramFiles 'OpenSSL-Win64'),
-    (Join-Path $env:ProgramFiles 'OpenSSL'),
-    (Join-Path $env:SystemDrive 'OpenSSL-Win64'),
-    (Join-Path $env:SystemDrive 'vcpkg')
-) -join ';'
 $configure = @('-S', $source, '-G', $windows.generator, '-A', $windows.platform, '-T', $windows.toolset,
-    "-DCMAKE_GENERATOR_INSTANCE=$env:AUTOLIB_WINDOWS_VS_INSTANCE", "-DCMAKE_MSVC_RUNTIME_LIBRARY=$($windows.runtime)",
-    '-DCMAKE_FIND_USE_PACKAGE_REGISTRY=FALSE', '-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=FALSE',
-    "-DCMAKE_IGNORE_PREFIX_PATH=$excluded")
+    "-DCMAKE_GENERATOR_INSTANCE=$env:AUTOLIB_WINDOWS_VS_INSTANCE", "-DCMAKE_MSVC_RUNTIME_LIBRARY=$($windows.runtime)")
 
 $build = Join-Path $WorkRoot 'zlmediakit-build'
 & $CMake @configure -B $build "-DSDK_ROOT=$zlmediakit"
