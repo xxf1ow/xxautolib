@@ -175,7 +175,12 @@ def main():
     external_ip(defaults, b"rtc.externIP", b"127.0.0.1")
     for flag in (b"enable_hls", b"enable_hls_fmp4", b"enable_mp4", b"enable_fmp4", b"enable_ts", b"enable_rtmp"):
         option(defaults, b"protocol." + flag, 0)
-    port = bind(sdk, "mk_rtc_server_start", c.c_uint16, c.c_uint16)(0)
+    start_rtc = bind(sdk, "mk_rtc_server_start", c.c_uint16, c.c_uint16)
+    # An ephemeral UDP port can be unavailable for the matching Windows TCP listener.
+    for _ in range(3 if sys.platform == "win32" else 1):
+        port = start_rtc(0)
+        if port:
+            break
     assert port, "SDK WebRTC listener failed"
     for key in (b"rtc.port", b"rtc.tcpPort"):
         option(defaults, key, port)
