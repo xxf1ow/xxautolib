@@ -55,3 +55,5 @@ if ($LASTEXITCODE -eq 0 -or $output -notmatch 'Could NOT find OpenSSL') {
     throw "Expected the libSRTP import to fail for missing OpenSSL development files: $output"
 }
 Write-Output $output
+Write-Output 'Windows SDK verified: ZLMediaKit ran and libSRTP reported missing OpenSSL development files.'
+exit 0
