@@ -10,6 +10,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 $source = Join-Path $PSScriptRoot '../../tests/autolib/clean-zlmediakit'
 $windows = (Get-Content (Join-Path $PSScriptRoot '../ci-tools.json') -Raw | ConvertFrom-Json).production.windows
 $Stage = (Resolve-Path $Stage).Path
+$WorkRoot = (Resolve-Path -LiteralPath $WorkRoot).Path
 
 function Import-SdkArchive($Name, $Root) {
     $archive = Join-Path $Stage "packaged/$Name/$Name"
