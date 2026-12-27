@@ -223,9 +223,9 @@ jobs:
         with:
           name: zlm-staged-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.platform }}
           path: |
-            ${{ env.WORK_ROOT }}/accepted/
-            ${{ env.WORK_ROOT }}/packaged/*.tar.zst/*.tar.zst
-            ${{ env.WORK_ROOT }}/results/*.json
+            build/ci/${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.platform }}/accepted/
+            build/ci/${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.platform }}/packaged/*.tar.zst/*.tar.zst
+            build/ci/${{ github.run_id }}-${{ github.run_attempt }}/${{ matrix.platform }}/results/*.json
           if-no-files-found: error
       - name: Retain platform result
         if: ${{ always() && !cancelled() }}
