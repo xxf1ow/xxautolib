@@ -1,0 +1,136 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c1c9872..fd37ee5 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -432,7 +432,11 @@ endif()
+ 
+ # 查找 openssl 是否安装
+ # find openssl installed
+-find_package(OpenSSL QUIET)
++if(ENABLE_OPENSSL OR ENABLE_WEBRTC)
++  find_package(OpenSSL REQUIRED)
++else()
++  find_package(OpenSSL QUIET)
++endif()
+ if(OPENSSL_FOUND AND ENABLE_OPENSSL)
+   message(STATUS "found library: ${OPENSSL_LIBRARIES}, ENABLE_OPENSSL defined")
+   # BEFORE: 保证 openssl 头文件与实际链接的 openssl 库来自同一套安装(优先于 homebrew 的 include),
+@@ -508,7 +512,7 @@ endif()
+ 
+ if(ENABLE_WEBRTC)
+   # 查找 srtp 是否安装
+-  find_package(SRTP QUIET)
++  find_package(SRTP REQUIRED)
+   if(SRTP_FOUND AND ENABLE_OPENSSL)
+     message(STATUS "found library: ${SRTP_LIBRARIES}, ENABLE_WEBRTC defined")
+     update_cached_list(MK_COMPILE_DEFINITIONS ENABLE_WEBRTC)
+@@ -572,6 +576,19 @@ endif()
+ 
+ if(ENABLE_API)
+   add_subdirectory(api)
++  install(FILES LICENSE AUTHORS DESTINATION share/licenses/zlmediakit)
++  install(FILES 3rdpart/ZLToolKit/LICENSE 3rdpart/ZLToolKit/AUTHORS DESTINATION share/licenses/zlmediakit/ZLToolKit)
++  install(FILES 3rdpart/jsoncpp/LICENSE DESTINATION share/licenses/zlmediakit/jsoncpp)
++  install(FILES 3rdpart/media-server/LICENSE DESTINATION share/licenses/zlmediakit/media-server)
++  get_filename_component(srtp_prefix "${libSRTP_DIR}/../../.." ABSOLUTE)
++  install(FILES "${srtp_prefix}/share/licenses/libsrtp/LICENSE" DESTINATION share/licenses/zlmediakit/libsrtp)
++  if(OPENSSL_USE_STATIC_LIBS)
++    if(APPLE)
++      install(FILES "${OPENSSL_INCLUDE_DIR}/../LICENSE.txt" DESTINATION share/licenses/zlmediakit/openssl)
++    elseif(DEFINED ENV{OPENSSL_ROOT_DIR})
++      install(FILES "$ENV{OPENSSL_ROOT_DIR}/share/openssl/copyright" DESTINATION share/licenses/zlmediakit/openssl OPTIONAL)
++    endif()
++  endif()
+ endif()
+ 
+ ##############################################################################
+diff --git a/api/CMakeLists.txt b/api/CMakeLists.txt
+index ca622a6..8b06cd8 100644
+--- a/api/CMakeLists.txt
++++ b/api/CMakeLists.txt
+@@ -57,6 +57,7 @@ target_include_directories(mk_api
+ 
+ if(CMAKE_SYSTEM_NAME MATCHES "Linux")
+   target_link_libraries(mk_api -Wl,--start-group ${LINK_LIBRARIES} -Wl,--end-group)
++  target_link_options(mk_api PRIVATE "LINKER:--exclude-libs,libsrtp2.a")
+ elseif(CMAKE_SYSTEM_NAME MATCHES "Android")
+   target_link_libraries(mk_api log -Wl,--start-group ${LINK_LIBRARIES} -Wl,--end-group)
+ else()
+diff --git a/cmake/FindSRTP.cmake b/cmake/FindSRTP.cmake
+index 8d88f40..96f762f 100644
+--- a/cmake/FindSRTP.cmake
++++ b/cmake/FindSRTP.cmake
+@@ -26,30 +26,7 @@
+ #  SRTP_INCLUDE_DIRS - the SRTP include directory
+ #  SRTP_LIBRARIES - The libraries needed to use SRTP
+ 
+-set(_SRTP_ROOT_PATHS
+-        ${CMAKE_INSTALL_PREFIX}
+-        )
+-
+-find_path(SRTP_INCLUDE_DIRS
+-        NAMES srtp2/srtp.h
+-        HINTS _SRTP_ROOT_PATHS  ${SRTP_PREFIX}
+-        PATH_SUFFIXES include
+-        )
+-
+-if(SRTP_INCLUDE_DIRS)
+-    set(HAVE_SRTP_SRTP_H 1)
+-endif()
+-
+-find_library(SRTP_LIBRARIES
+-        NAMES srtp2
+-        HINTS ${_SRTP_ROOT_PATHS} ${SRTP_PREFIX}
+-        PATH_SUFFIXES bin lib
+-        )
+-
+-include(FindPackageHandleStandardArgs)
+-find_package_handle_standard_args(SRTP
+-        DEFAULT_MSG
+-        SRTP_INCLUDE_DIRS SRTP_LIBRARIES HAVE_SRTP_SRTP_H
+-        )
+-
+-mark_as_advanced(SRTP_INCLUDE_DIRS SRTP_LIBRARIES HAVE_SRTP_SRTP_H)
+\ No newline at end of file
++find_package(libSRTP CONFIG REQUIRED PATHS "${libSRTP_DIR}" NO_DEFAULT_PATH)
++get_target_property(SRTP_INCLUDE_DIRS libSRTP::srtp2 INTERFACE_INCLUDE_DIRECTORIES)
++set(SRTP_LIBRARIES libSRTP::srtp2)
++set(SRTP_FOUND TRUE)
+diff --git a/webrtc/CMakeLists.txt b/webrtc/CMakeLists.txt
+index a00c0d3..ec6e373 100644
+--- a/webrtc/CMakeLists.txt
++++ b/webrtc/CMakeLists.txt
+@@ -55,6 +55,9 @@ file(GLOB WEBRTC_SRC_LIST
+   ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp
+   ${CMAKE_CURRENT_SOURCE_DIR}/*.h
+   ${CMAKE_CURRENT_SOURCE_DIR}/*.hpp)
++if(NOT ENABLE_RTPPROXY)
++  list(REMOVE_ITEM WEBRTC_SRC_LIST "${CMAKE_CURRENT_SOURCE_DIR}/WebRtcTalk.cpp")
++endif()
+ add_library(webrtc STATIC ${WEBRTC_SRC_LIST})
+ add_library(ZLMediaKit::WebRTC ALIAS webrtc)
+ target_compile_definitions(webrtc
+diff --git a/webrtc/WebRtcTransport.cpp b/webrtc/WebRtcTransport.cpp
+index 6760fe5..634bdf3 100644
+--- a/webrtc/WebRtcTransport.cpp
++++ b/webrtc/WebRtcTransport.cpp
+@@ -28,7 +28,9 @@
+ #include "WebRtcEchoTest.h"
+ #include "WebRtcPlayer.h"
+ #include "WebRtcPusher.h"
++#ifdef ENABLE_RTPPROXY
+ #include "WebRtcTalk.h"
++#endif
+ #include "Rtsp/RtspMediaSourceImp.h"
+ 
+ #define RTP_SSRC_OFFSET 1
+@@ -2244,7 +2246,9 @@ static void registerWebrtcPluginOnce() {
+ #endif
+         WebRtcPluginManager::Instance().registerPlugin("push", push_plugin<WebRtcPusher>);
+         WebRtcPluginManager::Instance().registerPlugin("play", play_plugin<WebRtcPlayer>);
++#ifdef ENABLE_RTPPROXY
+         WebRtcPluginManager::Instance().registerPlugin("talk", play_plugin<WebRtcTalk>);
++#endif
+ 
+         WebRtcPluginManager::Instance().setListener([](SocketHelper &sender, const std::string &type, const WebRtcArgs &args, const WebRtcInterface &rtc) {
+             setWebRtcArgs(args, const_cast<WebRtcInterface &>(rtc));

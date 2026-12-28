@@ -1,0 +1,287 @@
+diff --git a/api/include/mk_proxyplayer.h b/api/include/mk_proxyplayer.h
+index b6d5eb7..a60ff1a 100644
+--- a/api/include/mk_proxyplayer.h
++++ b/api/include/mk_proxyplayer.h
+@@ -12,6 +12,7 @@
+ #define MK_PROXY_PLAYER_H_
+ 
+ #include "mk_common.h"
++#include "mk_track.h"
+ #include "mk_util.h"
+ 
+ #ifdef __cplusplus
+@@ -198,6 +199,33 @@ API_EXPORT void API_CALL mk_proxy_player_set_on_close2(mk_proxy_player ctx, on_m
+  */
+ API_EXPORT void API_CALL mk_proxy_player_set_on_play_result(mk_proxy_player ctx, on_mk_proxy_player_cb cb, void *user_data, on_user_data_free user_data_free);
+ 
++/**
++ * 在 play 前注册连接回调。首次连通及每次恢复时 err 为 0，已连通的拉流异常中断时 err 为非 0。
++ * 首次连接失败可通过 mk_proxy_player_set_on_play_result 获取。
++ * 回调在代理的 poller 上串行执行。what 仅在回调期间有效，连接成功时为 NULL。
++ * cb 为 NULL 时取消监听。注册替换或代理销毁后，SDK 调用 user_data_free（如提供）。
++ * Register before play. The first connection and each recovery report err == 0.
++ * Unexpected loss of an established connection reports a nonzero err.
++ * Use mk_proxy_player_set_on_play_result for initial connection failures.
++ * Callbacks are serialized on the proxy's poller. what is valid only during the callback and is NULL on success.
++ * Pass NULL for cb to unsubscribe. The SDK calls user_data_free, if supplied, after replacement or destruction.
++ */
++API_EXPORT void API_CALL mk_proxy_player_set_on_connection(mk_proxy_player ctx, on_mk_proxy_player_cb cb, void *user_data, on_user_data_free user_data_free);
++
++typedef void(API_CALL *on_mk_proxy_player_tracks)(void *user_data, int err, const char *what, int sys_err,
++                                                const mk_track *tracks, int track_count);
++
++/**
++ * 替换连接监听。首次连通和每次重连成功时提供上游播放器的输入轨道，可在回调内挂接帧委托。
++ * tracks 及其元素仅在回调期间借用。需要跨回调持有时使用 mk_track_ref。
++ * 已连通的拉流中断时 tracks 为 NULL 且 track_count 为 0。线程和注销语义同 mk_proxy_player_set_on_connection。
++ * Replace the connection callback. The first connection and each recovery supply the upstream player's input tracks.
++ * Install frame delegates during the callback. The array and handles are borrowed until return. Use mk_track_ref to retain a track.
++ * A lost connection supplies NULL tracks and a zero count. Threading and unsubscribe semantics match mk_proxy_player_set_on_connection.
++ */
++API_EXPORT void API_CALL mk_proxy_player_set_on_connection2(mk_proxy_player ctx, on_mk_proxy_player_tracks cb,
++                                                            void *user_data, on_user_data_free user_data_free);
++
+ /**
+  * 获取总的观看人数
+  * @param ctx 对象指针
+diff --git a/api/include/mk_pusher.h b/api/include/mk_pusher.h
+index 9d13982..bc2cb1e 100644
+--- a/api/include/mk_pusher.h
++++ b/api/include/mk_pusher.h
+@@ -19,6 +19,7 @@ extern "C" {
+ #endif
+ 
+ typedef struct mk_pusher_t *mk_pusher;
++typedef struct mk_proxy_pusher_t *mk_proxy_pusher;
+ 
+ /**
+  * 推流结果或推流中断事件的回调
+@@ -142,6 +143,48 @@ API_EXPORT void API_CALL mk_pusher_set_on_result2(mk_pusher ctx, on_mk_push_even
+ API_EXPORT void API_CALL mk_pusher_set_on_shutdown(mk_pusher ctx, on_mk_push_event cb, void *user_data);
+ API_EXPORT void API_CALL mk_pusher_set_on_shutdown2(mk_pusher ctx, on_mk_push_event cb, void *user_data, on_user_data_free user_data_free);
+ 
++/**
++ * 从已注册的媒体源创建外推代理。调用方负责在外推期间保留 src。
++ * retry_count 为 0 时仅尝试一次，小于 0 时无限重试，其余值为最大连续重试次数。
++ * Create an owned push proxy from a registered media source. The caller keeps src alive during publishing.
++ * retry_count is the maximum number of consecutive retries. Zero disables retries and a negative value allows unlimited retries.
++ */
++API_EXPORT mk_proxy_pusher API_CALL mk_proxy_pusher_create(mk_media_source src, int retry_count);
++
++/**
++ * 在 publish 前设置外推选项。键和值在返回前复制，选项用于首次外推及后续重试。
++ * 选项与 mk_pusher_set_option 相同，例如将 rtp_type 设为 "1" 使用 UDP。
++ * Set an option before publish. The key and value are copied before returning.
++ * Options apply to the initial attempt and retries. Use the same options as mk_pusher_set_option.
++ * For example, set rtp_type to "1" to use UDP for RTSP(S).
++ */
++API_EXPORT void API_CALL mk_proxy_pusher_set_option(mk_proxy_pusher ctx, const char *key, const char *val);
++
++/**
++ * 在 publish 前注册首轮发布结果回调。cb 必须有效，在代理的 poller 上最多调用一次。
++ * err_code 为 0 表示发布成功，非零为首轮失败的 SDK 错误码。代理继续按配置重试。
++ * err_msg 仅在回调期间有效。SDK 在回调结束、注册被替换或代理销毁时调用 user_data_free（如提供）。
++ * Register before publish. cb must be valid and runs at most once on the proxy's poller.
++ * err_code is zero on first-attempt success or the SDK error code on failure. The proxy retries as configured.
++ * err_msg is valid during the callback. The SDK calls user_data_free, if supplied, after the callback,
++ * when the registration is replaced, or when the proxy is destroyed.
++ */
++API_EXPORT void API_CALL mk_proxy_pusher_set_on_result(mk_proxy_pusher ctx, on_mk_push_event cb, void *user_data, on_user_data_free user_data_free);
++
++/**
++ * 将外推提交到代理的 poller。媒体源须与目标协议匹配，例如 RTSP(S) 使用 RTSP 媒体源。
++ * SDK 在返回前复制 url。每个代理启动一次。
++ * Queue publishing on the proxy's poller. Match the source to the destination protocol.
++ * For example, RTSP(S) uses an RTSP source. The SDK copies url before returning. Start each proxy once.
++ */
++API_EXPORT void API_CALL mk_proxy_pusher_publish(mk_proxy_pusher ctx, const char *url);
++
++/**
++ * 立即使 ctx 失效，并在代理的 poller 上停止外推和重试。调用方须串行调用同一代理的接口。
++ * Invalidate ctx immediately and stop publishing and retrying on the proxy's poller. Serialize calls for each proxy.
++ */
++API_EXPORT void API_CALL mk_proxy_pusher_release(mk_proxy_pusher ctx);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/api/source/mk_proxyplayer.cpp b/api/source/mk_proxyplayer.cpp
+index 7b5ace6..4b61ac5 100644
+--- a/api/source/mk_proxyplayer.cpp
++++ b/api/source/mk_proxyplayer.cpp
+@@ -8,13 +8,38 @@
+  * may be found in the AUTHORS file in the root of the source tree.
+  */
+ 
++#include <mutex>
+ #include "mk_proxyplayer.h"
++#include "Common/config.h"
+ #include "Player/PlayerProxy.h"
++#include "Util/NoticeCenter.h"
+ #include "mk_util.h"
+ 
+ using namespace toolkit;
+ using namespace mediakit;
+ 
++namespace {
++
++// Keep registration from racing with NoticeCenter's removal of an empty dispatcher.
++std::mutex proxy_failure_listener_mutex;
++
++using ProxyConnectionCallback = std::function<void(void *, const PlayerProxy &, int, const char *, int)>;
++
++struct ProxyConnectionEvents {
++    ~ProxyConnectionEvents();
++
++    ProxyConnectionCallback callback;
++    std::shared_ptr<void> user_data;
++    bool connected = false;
++};
++
++ProxyConnectionEvents::~ProxyConnectionEvents() {
++    std::lock_guard<std::mutex> lock(proxy_failure_listener_mutex);
++    NoticeCenter::Instance().delListener(this, Broadcast::kBroadcastPlayerProxyFailed);
++}
++
++} // namespace
++
+ API_EXPORT mk_proxy_player API_CALL mk_proxy_player_create(const char *vhost, const char *app, const char *stream, int hls_enabled, int mp4_enabled) {
+    return mk_proxy_player_create3(vhost, app, stream, hls_enabled, mp4_enabled,-1);
+ }
+@@ -104,6 +129,77 @@ API_EXPORT void API_CALL mk_proxy_player_set_on_play_result(mk_proxy_player ctx,
+     });
+ }
+ 
++static void set_proxy_connection_callback(mk_proxy_player ctx, ProxyConnectionCallback cb, void *user_data,
++                                          on_user_data_free user_data_free) {
++    assert(ctx);
++    auto obj = *reinterpret_cast<PlayerProxy::Ptr *>(ctx);
++    std::shared_ptr<void> data(user_data, user_data_free ? user_data_free : [](void *) {});
++    obj->getPoller()->async([obj, cb, data]() {
++        if (!cb) {
++            obj->setOnConnect(nullptr);
++            return;
++        }
++        auto events = std::make_shared<ProxyConnectionEvents>();
++        events->callback = cb;
++        events->user_data = data;
++
++        // The failure broadcast also covers shutdown of an established connection.
++        {
++            std::lock_guard<std::mutex> lock(proxy_failure_listener_mutex);
++            auto *proxy = obj.get();
++            std::weak_ptr<ProxyConnectionEvents> weak_events = events;
++            NoticeCenter::Instance().addListener(events.get(), Broadcast::kBroadcastPlayerProxyFailed,
++                [proxy, weak_events](BroadcastPlayerProxyFailedArgs) {
++                    if (&sender != proxy) {
++                        return;
++                    }
++                    auto events = weak_events.lock();
++                    if (events && events->connected) {
++                        events->connected = false;
++                        events->callback(events->user_data.get(), sender, ex.getErrCode(), ex.what(), ex.getCustomCode());
++                    }
++                });
++        }
++        auto *proxy = obj.get();
++        obj->setOnConnect([proxy, events](const TranslationInfo &) {
++            auto active = events;
++            active->connected = true;
++            active->callback(active->user_data.get(), *proxy, 0, nullptr, 0);
++        });
++    });
++}
++
++API_EXPORT void API_CALL mk_proxy_player_set_on_connection(mk_proxy_player ctx, on_mk_proxy_player_cb cb, void *user_data, on_user_data_free user_data_free) {
++    ProxyConnectionCallback callback;
++    if (cb) {
++        callback = [cb](void *data, const PlayerProxy &, int err, const char *what, int sys_err) {
++            cb(data, err, what, sys_err);
++        };
++    }
++    set_proxy_connection_callback(ctx, std::move(callback), user_data, user_data_free);
++}
++
++API_EXPORT void API_CALL mk_proxy_player_set_on_connection2(mk_proxy_player ctx, on_mk_proxy_player_tracks cb,
++                                                            void *user_data, on_user_data_free user_data_free) {
++    ProxyConnectionCallback callback;
++    if (cb) {
++        callback = [cb](void *data, const PlayerProxy &proxy, int err, const char *what, int sys_err) {
++            if (err) {
++                cb(data, err, what, sys_err, nullptr, 0);
++                return;
++            }
++            auto tracks = proxy.getTracks(false);
++            std::vector<mk_track> handles;
++            handles.reserve(tracks.size());
++            for (auto &track : tracks) {
++                handles.emplace_back(reinterpret_cast<mk_track>(&track));
++            }
++            cb(data, 0, nullptr, 0, handles.empty() ? nullptr : handles.data(), static_cast<int>(handles.size()));
++        };
++    }
++    set_proxy_connection_callback(ctx, std::move(callback), user_data, user_data_free);
++}
++
+ API_EXPORT int API_CALL mk_proxy_player_total_reader_count(mk_proxy_player ctx){
+     assert(ctx);
+     PlayerProxy::Ptr &obj = *((PlayerProxy::Ptr *) ctx);
+diff --git a/api/source/mk_pusher.cpp b/api/source/mk_pusher.cpp
+index d54771d..432f764 100644
+--- a/api/source/mk_pusher.cpp
++++ b/api/source/mk_pusher.cpp
+@@ -11,6 +11,7 @@
+ #include <assert.h>
+ #include "mk_pusher.h"
+ #include "Pusher/MediaPusher.h"
++#include "Pusher/PusherProxy.h"
+ 
+ using namespace toolkit;
+ using namespace mediakit;
+@@ -85,3 +86,46 @@ API_EXPORT void API_CALL mk_pusher_set_on_shutdown2(mk_pusher ctx, on_mk_push_ev
+         obj->setOnShutdown([cb, ptr](const SockException &ex) { cb(ptr.get(), ex.getErrCode(), ex.what()); });
+     });
+ }
++
++API_EXPORT mk_proxy_pusher API_CALL mk_proxy_pusher_create(mk_media_source src, int retry_count) {
++    assert(src);
++    auto source = reinterpret_cast<MediaSource *>(src)->shared_from_this();
++    return reinterpret_cast<mk_proxy_pusher>(new PusherProxy::Ptr(std::make_shared<PusherProxy>(source, retry_count)));
++}
++
++API_EXPORT void API_CALL mk_proxy_pusher_set_option(mk_proxy_pusher ctx, const char *key, const char *val) {
++    assert(ctx && key && val);
++    auto obj = *reinterpret_cast<PusherProxy::Ptr *>(ctx);
++    std::string option_key(key), option_value(val);
++    obj->getPoller()->async([obj, option_key, option_value]() {
++        (*obj)[option_key] = option_value;
++    }, false);
++}
++
++API_EXPORT void API_CALL mk_proxy_pusher_set_on_result(mk_proxy_pusher ctx, on_mk_push_event cb, void *user_data, on_user_data_free user_data_free) {
++    assert(ctx && cb);
++    auto obj = *reinterpret_cast<PusherProxy::Ptr *>(ctx);
++    std::shared_ptr<void> data(user_data, user_data_free ? user_data_free : [](void *) {});
++    obj->getPoller()->async([obj, cb, data]() {
++        obj->setPushCallbackOnce([cb, data](const SockException &ex) {
++            cb(data.get(), ex.getErrCode(), ex.what());
++        });
++    }, false);
++}
++
++API_EXPORT void API_CALL mk_proxy_pusher_publish(mk_proxy_pusher ctx, const char *url) {
++    assert(ctx && url);
++    auto obj = *reinterpret_cast<PusherProxy::Ptr *>(ctx);
++    std::string destination(url);
++    obj->getPoller()->async([obj, destination]() {
++        obj->publish(destination);
++    }, false);
++}
++
++API_EXPORT void API_CALL mk_proxy_pusher_release(mk_proxy_pusher ctx) {
++    assert(ctx);
++    std::shared_ptr<PusherProxy::Ptr> obj(reinterpret_cast<PusherProxy::Ptr *>(ctx));
++    (*obj)->getPoller()->async([obj]() {
++        obj->reset();
++    }, false);
++}
