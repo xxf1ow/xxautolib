@@ -414,24 +414,29 @@ func readDefinition(path, systemName, architecture string, requireTarget bool) (
 	if err = exactEntry(versionDirectory, "module.toml", false); err != nil {
 		return nil, err
 	}
-	depends, err := stringArray(optional(m, "depends", []any{}), "depends")
-	if err != nil {
-		return nil, err
-	}
-	seenDepends := map[string]bool{}
-	for _, dep := range depends {
-		ref, err := parseModuleRef(dep)
+	seenDepends := map[string]string{}
+	for _, field := range []struct {
+		key    string
+		output *[]string
+	}{{"depends", &d.Depends}, {"build_depends", &d.BuildDepends}} {
+		depends, err := stringArray(optional(m, field.key, []any{}), field.key)
 		if err != nil {
-			return nil, fmt.Errorf("depends: %w", err)
+			return nil, err
 		}
-		if ref.Version == "" {
-			return nil, fmt.Errorf("depends: expected name@version, got %q", dep)
+		for _, dep := range depends {
+			ref, err := parseModuleRef(dep)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", field.key, err)
+			}
+			if ref.Version == "" {
+				return nil, fmt.Errorf("%s: expected name@version, got %q", field.key, dep)
+			}
+			if previous, ok := seenDepends[ref.Name]; ok {
+				return nil, fmt.Errorf("%s: duplicate package %q (%s and %s)", field.key, ref.Name, previous, dep)
+			}
+			seenDepends[ref.Name] = dep
 		}
-		if seenDepends[ref.Name] {
-			return nil, fmt.Errorf("depends: duplicate package %q", ref.Name)
-		}
-		seenDepends[ref.Name] = true
-		d.Depends = append(d.Depends, dep)
+		*field.output = depends
 	}
 	common, err := metadata(m, "module", nil)
 	if err != nil {

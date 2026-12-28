@@ -146,6 +146,17 @@ class SyncSchedulerTests(unittest.TestCase):
             self.assertNotIn(name+'-1-any-any.tar.zst',self.f.server.bodies)
         self.assertEqual(result['failed'],3)
 
+    def test_missing_build_dependency_does_not_block_delivery(self):
+        assets, config = self.graph()
+        app = config['source']['plan']['platforms'][0]['description']['modules'][0]
+        app['build_depends'] = app['depends']
+        app['depends'] = []
+        config['cache']['records'].pop(assets[1]['name'])
+        result = self.f.run_release(config)
+        status = {item['name']: item['status'] for item in result['items']}
+        self.assertEqual(status[assets[0]['name']], 'uploaded')
+        self.assertIn(assets[1]['name'], result['coverage'])
+
     def test_missing_dependency_is_coverage_gap_even_when_parent_skips(self):
         assets,config=self.graph()
         self.f.run_release(config)

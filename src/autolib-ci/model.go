@@ -1,5 +1,7 @@
 package main
 
+import "slices"
+
 type moduleDescription struct {
 	SystemName     string            `json:"system_name"`
 	Architecture   string            `json:"architecture"`
@@ -30,6 +32,7 @@ type describedModule struct {
 	Version            string              `json:"version"`
 	Target             string              `json:"target"`
 	Depends            []string            `json:"depends"`
+	BuildDepends       []string            `json:"build_depends"`
 	PackagePlatform    string              `json:"package_platform"`
 	SystemDependencies map[string][]string `json:"system_dependencies"`
 	InputFiles         []string            `json:"input_files"`
@@ -116,4 +119,8 @@ type ciPlatformResult struct {
 	Entry              ciEntryResult     `json:"entry"`
 	Complete           bool              `json:"complete"`
 	Error              string            `json:"error"`
+}
+
+func (m describedModule) productionDependencies() []string {
+	return slices.Concat(m.Depends, m.BuildDepends)
 }

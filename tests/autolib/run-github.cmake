@@ -31,7 +31,7 @@ foreach(file IN ITEMS CMakeLists.txt smoke.cpp)
     configure_file("${SOURCE_ROOT}/tests/autolib/${file}" "${consumer}/${file}" COPYONLY)
 endforeach()
 foreach(file IN ITEMS ffmpeg-avfilter.c ffmpeg-indirect.cpp gstreamer-media.cpp gstreamer-sdk.cmake gstreamer-zlib.c
-    media-pkgconfig.c media-pkgconfig.cmake)
+    media-pkgconfig.c media-pkgconfig.cmake zlmediakit-webrtc.py)
     if(EXISTS "${SOURCE_ROOT}/tests/autolib/${file}")
         configure_file("${SOURCE_ROOT}/tests/autolib/${file}" "${consumer}/${file}" COPYONLY)
     endif()

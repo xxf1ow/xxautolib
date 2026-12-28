@@ -1,0 +1,28 @@
+# libSRTP：提供启用 OpenSSL 和 AES-GCM 的安全 RTP 静态库。
+type = "cmake"
+package_platforms = ["windows-x86_64", "linux-x86_64", "linux-aarch64", "darwin-aarch64"]
+package_name = "libSRTP"
+config_dir = "lib/cmake/libSRTP"
+
+[system_dependencies]
+apt = ["libssl-dev"]
+brew = ["openssl@4"]
+
+[source]
+URL = ["https://codeload.github.com/cisco/libsrtp/tar.gz/64e5ecf17f546428a3ecd23851489a959a8ba0dd"]
+URL_HASH = "SHA256=435db275965f7034da941ea633425df0f20b405d36be675e649ae7263b43e0ac"
+DOWNLOAD_NAME = "libsrtp-2.8.3.tar.gz"
+
+[cmake.cache]
+ENABLE_OPENSSL = true # OpenSSL 后端提供 DTLS-SRTP 使用的 AES-GCM 套件。
+BUILD_SHARED_LIBS = false # 供 mk_api 链接，避免运行时选择宿主机的 SRTP 动态库。
+LIBSRTP_TEST_APPS = false # SDK 安装只包含库及开发文件。
+
+[platforms.windows-x86_64.cmake.cache]
+OPENSSL_USE_STATIC_LIBS = true # 与 ZLMediaKit 使用同一套动态 CRT 的 OpenSSL 静态库。
+
+[platforms.darwin-aarch64.cmake.cache]
+OPENSSL_USE_STATIC_LIBS = true # 与 ZLMediaKit 一致，避免依赖 Homebrew 的动态库路径。
+
+[[patches]]
+file = "install-license.patch" # ZLMediaKit 发行包复用该许可文件。

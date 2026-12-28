@@ -118,7 +118,7 @@ func TestCICacheRestoreNativeConsumer(t *testing.T) {
 	}
 	f.options.WorkRoot = newWork
 	f.options.ImporterFile = filepath.Join(newWork, "install", ciImporterExecutable(f.options.Platform))
-	if err := restoreCICacheItem(ctx, f.options, asset); err != nil {
+	if err := restoreCICacheItem(ctx, f.options, asset, nil); err != nil {
 		t.Fatal(err)
 	}
 	writeCIFixture(t, f.options.SourceRoot, "tests/autolib/smoke.cpp", "extern int cached_fixture_value();\nint main() { static_assert(FIXTURE_QUEUE==1); return cached_fixture_value()==73 ? 0 : 1; }\n")
@@ -152,6 +152,7 @@ func TestCICacheRestore(t *testing.T) {
 			if kind == "library" {
 				writeCIFixture(t, root, "package/b/1/autolib-import.cmake", "set(AUTOLIB_PACKAGE_NAME \"b\")\nset(AUTOLIB_PACKAGE_VERSION \"1\")\nset(AUTOLIB_OS \"any\")\nset(AUTOLIB_ARCH \"any\")\nset(AUTOLIB_DEPENDENCIES \"\")\n")
 				asset = cacheRestoreLibrary(t, filepath.Join(root, "package/b/1"))
+				asset.Record.DependencyFingerprints = map[string]string{"production-tool@1": testDigest([]byte("tool recipe"))}
 			} else {
 				name := ciImporterExecutable(o.Platform)
 				writeCIFixture(t, root, "input/"+name, "cached host program")
@@ -203,7 +204,7 @@ func TestCICacheRestore(t *testing.T) {
 			}
 			before, _ := json.Marshal(asset.Record)
 			original, _ := os.ReadFile(asset.Path)
-			err := restoreCICacheItem(context.Background(), o, asset)
+			err := restoreCICacheItem(context.Background(), o, asset, nil)
 			if kind == "library" || kind == "importer" {
 				if err != nil {
 					t.Fatal(err)

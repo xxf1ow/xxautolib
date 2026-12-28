@@ -130,7 +130,7 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 			if err != nil {
 				return err
 			}
-			if err := restoreCICacheItem(ctx, o, asset); err != nil {
+			if err := restoreCICacheItem(ctx, o, asset, nil); err != nil {
 				return err
 			}
 			record = candidate
@@ -255,7 +255,7 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 			return fmt.Errorf("layer contains unselected module %s", ref)
 		}
 		item := ciSlotResult{Slot: ciModuleSlot(module, o.Platform), DependencyChain: []string{}}
-		for _, dep := range module.Depends {
+		for _, dep := range module.productionDependencies() {
 			ready := find(dep)
 			if ready == nil || !ciItemReady(ready.Status) || !ready.Verified {
 				item.Status = "dependency_failed"
@@ -289,7 +289,7 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 					return err
 				}
 				deps := map[string]string{}
-				for _, dep := range module.Depends {
+				for _, dep := range module.productionDependencies() {
 					deps[dep] = snapshot.Inputs.Fingerprints[ciModuleCacheKey(modules[dep]).archiveName()]
 				}
 				var record ciCacheRecord
@@ -299,7 +299,7 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 					if err != nil {
 						return err
 					}
-					if err := restoreCICacheItem(ctx, o, asset); err != nil {
+					if err := restoreCICacheItem(ctx, o, asset, module.Depends); err != nil {
 						return err
 					}
 					record = candidate
@@ -322,11 +322,15 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 					}
 					item.Built = true
 				}
-				environment, err := prepareCIItemDependencies(ctx, o, closure, modules, "verify", result.SystemDependencies)
+				consumerClosure, err := ciDependencyClosure(ref, modules, func(module describedModule) []string { return module.Depends })
 				if err != nil {
 					return err
 				}
-				evidence, err := validateCIRelease(ctx, ciValidationOptions{SourceRoot: source, InstallRoot: install, BuildRoot: work, CMakeCommand: o.CMakeCommand, MakeProgram: o.MakeProgram, EvidenceDirectory: filepath.Join(work, "evidence", ref), Modules: closure, RootPackages: []string{ref}, Context: production, Environment: environment})
+				environment, err := prepareCIItemDependencies(ctx, o, consumerClosure, modules, "verify", result.SystemDependencies)
+				if err != nil {
+					return err
+				}
+				evidence, err := validateCIRelease(ctx, ciValidationOptions{SourceRoot: source, InstallRoot: install, BuildRoot: work, CMakeCommand: o.CMakeCommand, MakeProgram: o.MakeProgram, EvidenceDirectory: filepath.Join(work, "evidence", ref), Modules: consumerClosure, RootPackages: []string{ref}, Context: production, Environment: environment})
 				if err != nil {
 					return err
 				}
@@ -372,6 +376,10 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 }
 
 func ciModuleClosure(root string, modules map[string]describedModule) ([]string, error) {
+	return ciDependencyClosure(root, modules, describedModule.productionDependencies)
+}
+
+func ciDependencyClosure(root string, modules map[string]describedModule, dependencies func(describedModule) []string) ([]string, error) {
 	result := []string{}
 	seen := map[string]bool{}
 	active := map[string]bool{}
@@ -388,7 +396,7 @@ func ciModuleClosure(root string, modules map[string]describedModule) ([]string,
 			return fmt.Errorf("missing dependency %s", ref)
 		}
 		active[ref] = true
-		for _, dep := range module.Depends {
+		for _, dep := range dependencies(module) {
 			if err := visit(dep); err != nil {
 				return err
 			}

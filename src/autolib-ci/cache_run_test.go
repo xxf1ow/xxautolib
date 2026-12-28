@@ -2,11 +2,36 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
+
+func TestCIBuildOnlyDependencyLayers(t *testing.T) {
+	var source ciSyncSource
+	const input = `{"plan":{"platforms":[{"id":"linux-x86_64","description":{"modules":[
+		{"name":"app","version":"1","depends":["public@1"],"build_depends":["private@1"],"package_platform":"linux-x86_64"},
+		{"name":"public","version":"1","depends":[],"build_depends":[],"package_platform":"linux-x86_64"},
+		{"name":"private","version":"1","depends":["helper@1"],"build_depends":[],"package_platform":"linux-x86_64"},
+		{"name":"helper","version":"1","depends":[],"build_depends":[],"package_platform":"linux-x86_64"}
+	]}}]},"inputs":{"fingerprints":{"public-1-linux-x86_64.tar.zst":"public-fingerprint","private-1-linux-x86_64.tar.zst":"private-fingerprint"}}}`
+	if err := json.Unmarshal([]byte(input), &source); err != nil {
+		t.Fatal(err)
+	}
+	layers, err := ciLayers(source.Plan.Platforms[0].Description.Modules)
+	wantLayers := [][]string{{"helper@1", "public@1"}, {"private@1"}, {"app@1"}}
+	if err != nil || !reflect.DeepEqual(layers, wantLayers) {
+		t.Fatalf("production layers: %v (%v)", layers, err)
+	}
+	deps := ciSyncDependencies(source)["app-1-linux-x86_64.tar.zst"]
+	wantDeps := map[string]string{"public@1": "public-fingerprint", "private@1": "private-fingerprint"}
+	if !reflect.DeepEqual(deps, wantDeps) {
+		t.Fatalf("sync cache dependency fingerprints: %v", deps)
+	}
+}
 
 type cacheRunTestFixture struct {
 	installedFixture

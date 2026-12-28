@@ -151,7 +151,7 @@ func effectiveCIModules(root string, modules []describedModule, requested []stri
 		if !eligible[name] {
 			return chain
 		}
-		for _, dependency := range byName[name].Depends {
+		for _, dependency := range byName[name].productionDependencies() {
 			if reason := blocked(dependency, chain); reason != nil {
 				return reason
 			}
@@ -165,7 +165,7 @@ func effectiveCIModules(root string, modules []describedModule, requested []stri
 			return
 		}
 		keep[name] = true
-		for _, dependency := range byName[name].Depends {
+		for _, dependency := range byName[name].productionDependencies() {
 			add(dependency)
 		}
 	}
@@ -247,7 +247,7 @@ func ciLayers(modules []describedModule) ([][]string, error) {
 		}
 		visiting[name] = true
 		depthValue := 0
-		for _, dependency := range module.Depends {
+		for _, dependency := range module.productionDependencies() {
 			dependencyDepth, err := level(dependency)
 			if err != nil {
 				return 0, err

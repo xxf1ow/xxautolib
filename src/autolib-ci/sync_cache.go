@@ -32,7 +32,7 @@ func ciSyncDependencies(source ciSyncSource) map[string]map[string]string {
 		}
 		for _, m := range p.Description.Modules {
 			deps := map[string]string{}
-			for _, dep := range m.Depends {
+			for _, dep := range m.productionDependencies() {
 				key := ciModuleCacheKey(byRef[dep]).archiveName()
 				deps[dep] = source.Inputs.Fingerprints[key]
 			}

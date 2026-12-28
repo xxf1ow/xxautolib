@@ -104,7 +104,7 @@ func validateSystemDependency(manager, name string) error {
 func validateDefinitionFields(raw map[string]any, where string, override bool) error {
 	allowed := []string{"source", "resources", "cmake", "patches", "steps", "copy", "sentinel", "config_dir", "pkgconfig_dir", "package_name"}
 	if !override {
-		allowed = append(allowed, "type", "platforms", "depends", "system_dependencies", "package_platforms")
+		allowed = append(allowed, "type", "platforms", "depends", "build_depends", "system_dependencies", "package_platforms")
 	}
 	if _, err := table(raw, where, allowed...); err != nil {
 		return err

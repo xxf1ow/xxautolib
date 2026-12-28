@@ -1,0 +1,52 @@
+diff --git a/api/source/mk_common.cpp b/api/source/mk_common.cpp
+index 3e3f5ec..6caf6a1 100644
+--- a/api/source/mk_common.cpp
++++ b/api/source/mk_common.cpp
+@@ -150,13 +150,12 @@ API_EXPORT void API_CALL mk_env_init2(int thread_num,
+                 mINI::Instance().parse(ini);
+             }
+         }
+-
+-        if (ssl && ssl[0]) {
+-            // 设置ssl证书  [AUTO-TRANSLATED:e441027c]
+-            // Set SSL certificate
+-            SSL_Initor::Instance().loadCertificate(ssl, true, ssl_pwd ? ssl_pwd : "", ssl_is_path);
+-        }
+     });
++
++    // A client-only initialization may precede starting the process listeners.
++    if (ssl && ssl[0]) {
++        SSL_Initor::Instance().loadCertificate(ssl, true, ssl_pwd ? ssl_pwd : "", ssl_is_path);
++    }
+ }
+ 
+ API_EXPORT void API_CALL mk_set_log(int file_max_size, int file_max_count) {
+diff --git a/api/source/mk_player.cpp b/api/source/mk_player.cpp
+index 0321b5d..844ea00 100755
+--- a/api/source/mk_player.cpp
++++ b/api/source/mk_player.cpp
+@@ -49,6 +49,9 @@ public:
+         for (auto &track : _player->getTracks(false)) {
+             track->clear();
+         }
++    }
++
++    void unsetCallbacks() {
+         lock_guard<recursive_mutex> lck(_mtx);
+         _on_play = nullptr;
+         _on_shutdown = nullptr;
+@@ -110,8 +113,13 @@ API_EXPORT mk_player API_CALL mk_player_create() {
+ API_EXPORT void API_CALL mk_player_release(mk_player ctx) {
+     assert(ctx);
+     MediaPlayerForC::Ptr *obj = (MediaPlayerForC::Ptr *)ctx;
+-    (*obj)->unset();
++    auto player = *obj;
++    player->unsetCallbacks();
+     delete obj;
++    // Access the delegate and its tracks on the same poller as play().
++    player->getPlayer()->getPoller()->async([player]() {
++        player->unset();
++    }, false);
+ }
+ 
+ API_EXPORT void API_CALL mk_player_set_option(mk_player ctx,const char* key,const char *val){

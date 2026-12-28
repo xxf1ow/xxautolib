@@ -28,6 +28,7 @@ type describedModule struct {
 	Version            string              `json:"version"`
 	Target             string              `json:"target"`
 	Depends            []string            `json:"depends"`
+	BuildDepends       []string            `json:"build_depends"`
 	PackagePlatform    string              `json:"package_platform"`
 	SystemDependencies map[string][]string `json:"system_dependencies"`
 	InputFiles         []string            `json:"input_files"`
@@ -55,7 +56,7 @@ func describeSelection(sourceRoot, systemName, architecture string, requests []s
 	}
 	for _, definition := range definitions {
 		deps := []*moduleDefinition{}
-		for _, ref := range definition.Depends {
+		for _, ref := range definition.productionDependencies() {
 			deps = append(deps, byRef[ref])
 		}
 		if err := validateCacheOwnership(definition, strings.ToLower(systemName)+"-"+result.Architecture, deps); err != nil {
@@ -122,12 +123,9 @@ func prepareDescription(sourceRoot, systemName, architecture string, requests []
 }
 
 func describeModule(root string, definition *moduleDefinition, platform string) (describedModule, error) {
-	result := describedModule{Name: definition.Name, Version: definition.Version, Target: moduleTarget(moduleRef{definition.Name, definition.Version}), Depends: slices.Clone(definition.Depends), PackagePlatform: platform, SystemDependencies: map[string][]string{}, InputFiles: []string{}}
+	result := describedModule{Name: definition.Name, Version: definition.Version, Target: moduleTarget(moduleRef{definition.Name, definition.Version}), Depends: append([]string{}, definition.Depends...), BuildDepends: append([]string{}, definition.BuildDepends...), PackagePlatform: platform, SystemDependencies: map[string][]string{}, InputFiles: []string{}}
 	if slices.Contains(definition.PackagePlatforms, "any-any") {
 		result.PackagePlatform = "any-any"
-	}
-	if result.Depends == nil {
-		result.Depends = []string{}
 	}
 	manager := map[string]string{"windows": "choco", "linux": "apt", "darwin": "brew"}[strings.SplitN(platform, "-", 2)[0]]
 	result.SystemDependencies[manager] = slices.Clone(definition.SystemDependencies[manager])
