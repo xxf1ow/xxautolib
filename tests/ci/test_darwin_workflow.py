@@ -49,11 +49,11 @@ class DarwinWorkflowTests(unittest.TestCase):
                     {'platform': 'linux-x86_64', 'runner': 'ubuntu-24.04'},
                     {'platform': 'linux-aarch64', 'runner': 'ubuntu-24.04-arm'}])
         finalize = job(self.source, 'finalize')
-        self.assertIn('needs: [plan, linux, windows, darwin, publish_accepted_sdk]', finalize)
+        self.assertIn('needs: [plan, linux, windows, darwin]', finalize)
         condition = next(line.strip() for line in finalize.splitlines() if 'if:' in line and 'outputs.linux' in line)
         condition = condition.removeprefix('if: ${{ ').removesuffix(' }}')
         for platform in ('linux', 'windows', 'darwin'):
-            evaluated = condition.replace('!inputs.promote_accepted_zlmediakit && ', '')
+            evaluated = condition
             for candidate in ('linux', 'windows', 'darwin'):
                 evaluated = evaluated.replace('needs.plan.outputs.' + candidate, "'true'" if platform == candidate else "'false'")
             result = subprocess.run(['/bin/bash', '-c', '[[ ' + evaluated + ' ]]'])

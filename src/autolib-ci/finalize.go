@@ -88,9 +88,9 @@ func validateCIResults(plan ciPlan, repository string, run ciRunIdentity, result
 			}
 			packages[key] = true
 			switch item.Status {
-			case "stored", "promoted":
-				if item.Built != (item.Status == "stored") || !item.Verified || item.Error != "" {
-					return fmt.Errorf("invalid %s package %s", item.Status, key)
+			case "stored":
+				if !item.Built || !item.Verified || item.Error != "" {
+					return fmt.Errorf("invalid stored package %s", key)
 				}
 			case "reused":
 				if !item.Verified || item.Error != "" {

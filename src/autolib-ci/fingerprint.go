@@ -269,6 +269,9 @@ func computeCIFingerprints(sourceRoot string, plan ciPlan) (ciFingerprintReport,
 					paths = append(paths, input)
 				}
 			}
+			if key.OS == "windows" && key.Name == "libsrtp" {
+				paths = append(paths, ".github/scripts/prepare-zlmediakit-windows.ps1")
+			}
 			inputs, err := ciFingerprintFiles(root, paths)
 			if err != nil {
 				if errors.Is(err, errCIFingerprintBoundary) {

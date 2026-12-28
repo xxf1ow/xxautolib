@@ -335,8 +335,7 @@ func (c *ciCacheClient) Put(ctx context.Context, asset ciLocalAsset) (ciCacheRec
 		r := asset.Record
 		name := r.Archive.Name
 		if existing, ok := s.Records[name]; ok {
-			if (!asset.ReplaceDifferentBytes || existing.Archive.SHA256 == r.Archive.SHA256) &&
-				validateCICacheRecord(existing, c.Repository, r.Key, r.Fingerprint, r.DependencyFingerprints, s.Assets) == nil {
+			if validateCICacheRecord(existing, c.Repository, r.Key, r.Fingerprint, r.DependencyFingerprints, s.Assets) == nil {
 				result = existing
 				return nil
 			}

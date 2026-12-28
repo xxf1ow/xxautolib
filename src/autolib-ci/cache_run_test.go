@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -185,86 +184,6 @@ func TestCICacheRunReuse(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(f.options.WorkRoot, name)); !os.IsNotExist(err) {
 			t.Fatalf("cache hit rebuilt/repackaged: %s", name)
 		}
-	}
-}
-
-func TestCICacheRunPromotesAcceptedInstall(t *testing.T) {
-	f := cacheRunFixture(t)
-	runCacheFixture(t, &f)
-	const archive = "eigen-3-any-any.tar.zst"
-	before, err := f.release.client.Snapshot(context.Background(), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	accepted := t.TempDir()
-	for _, name := range []string{"dep/1", "eigen/3"} {
-		if err := os.CopyFS(filepath.Join(accepted, name), os.DirFS(filepath.Join(f.options.WorkRoot, "install", name))); err != nil {
-			t.Fatal(err)
-		}
-	}
-	const payload = "// Accepted payload differs from the cached package.\n#pragma once\n"
-	writeCIFixture(t, accepted, "eigen/3/include/header.h", payload)
-	nextCacheRun(t, &f)
-	f.options.AcceptedInstall = "dep@1,eigen@3"
-	if err := f.runLayer("prepare"); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.CopyFS(filepath.Join(f.options.WorkRoot, "install"), os.DirFS(accepted)); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(filepath.Join(f.options.SourceRoot, "git"), filepath.Join(f.options.SourceRoot, "disabled-upstreams")); err != nil {
-		t.Fatal(err)
-	}
-	for _, layer := range []string{"layer0", "layer1", "verify"} {
-		if err := f.runLayer(layer); err != nil {
-			t.Fatalf("%s: %v", layer, err)
-		}
-	}
-	result := f.result(t)
-	for _, item := range result.Packages {
-		ref := item.Slot.Name + "@" + item.Slot.Version
-		if strings.Contains(","+f.options.AcceptedInstall+",", ","+ref+",") && item.Status != "staged" {
-			t.Fatalf("accepted package was written before final archive verification: %+v", item)
-		}
-	}
-	staged := filepath.Join(f.options.WorkRoot, "packaged", archive, archive)
-	original := mustReadText(t, staged)
-	writeCIFixture(t, filepath.Dir(staged), archive, original+"corruption")
-	if err := f.runLayer("publish-accepted"); err == nil {
-		t.Fatal("corrupted staged archive was accepted")
-	}
-	after, err := f.release.client.Snapshot(context.Background(), false)
-	if err != nil || !reflect.DeepEqual(before.Records[archive], after.Records[archive]) {
-		t.Fatalf("existing SDK changed before validation: %v", err)
-	}
-	writeCIFixture(t, filepath.Dir(staged), archive, original)
-	if err := f.runLayer("publish-accepted"); err != nil {
-		t.Fatal(err)
-	}
-	result = f.result(t)
-	if err := finalizeCI(f.plan, f.options.Repository, f.identity, []ciPlatformResult{result}); err != nil {
-		t.Fatal(err)
-	}
-	for _, item := range result.Packages {
-		ref := item.Slot.Name + "@" + item.Slot.Version
-		if !strings.Contains(","+f.options.AcceptedInstall+",", ","+ref+",") {
-			continue
-		}
-		if item.Status != "promoted" || item.Built || !item.Verified || item.Record == nil {
-			t.Fatalf("accepted package did not replace cached bytes: %+v", item)
-		}
-		if ref == "eigen@3" && item.Record.Origin != result.Run {
-			t.Fatalf("changed accepted payload retained the cached producer: %+v", item)
-		}
-	}
-	extract := t.TempDir()
-	command := exec.Command(f.options.CMakeCommand, "-E", "tar", "xf", filepath.Join(f.options.WorkRoot, "packaged", archive, archive))
-	command.Dir = extract
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("unpack promoted package: %v\n%s", err, output)
-	}
-	if got := mustReadText(t, filepath.Join(extract, "eigen/3/include/header.h")); got != payload {
-		t.Fatalf("promoted bytes differ from accepted payload: %q", got)
 	}
 }
 

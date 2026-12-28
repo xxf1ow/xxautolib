@@ -63,6 +63,48 @@ func TestCIFingerprintPackagingInput(t *testing.T) {
 	}
 }
 
+func TestCIFingerprintWindowsLibSRTPPreparation(t *testing.T) {
+	root, plan := fingerprintFixture(t)
+	plan.Platforms[0].Description.Modules = []describedModule{
+		{Name: "libsrtp", Version: "2.8.3", PackagePlatform: "linux-x86_64"},
+		{Name: "zlmediakit", Version: "0629d2ad72cd", PackagePlatform: "linux-x86_64", BuildDepends: []string{"libsrtp@2.8.3"}},
+	}
+	windows := plan.Platforms[0]
+	windows.ID = "windows-x86_64"
+	windows.Description.Modules = slices.Clone(windows.Description.Modules)
+	for i := range windows.Description.Modules {
+		windows.Description.Modules[i].PackagePlatform = windows.ID
+	}
+	windows.Description.Modules = append(windows.Description.Modules, describedModule{Name: "queue", Version: "1", PackagePlatform: windows.ID})
+	plan.Platforms = append(plan.Platforms, windows)
+
+	const script = ".github/scripts/prepare-zlmediakit-windows.ps1"
+	writeCIFixture(t, root, script, "$vcpkgCommit = 'first-pin'\n")
+	before, err := computeCIFingerprints(root, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeCIFixture(t, root, script, "$vcpkgCommit = 'updated-pin'\n")
+	after, err := computeCIFingerprints(root, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantChanged := []string{
+		"libsrtp-2.8.3-windows-x86_64.tar.zst",
+		"zlmediakit-0629d2ad72cd-windows-x86_64.tar.zst",
+	}
+	for _, name := range wantChanged {
+		if before.Fingerprints[name] == "" || after.Fingerprints[name] == "" {
+			t.Fatalf("missing fingerprint for %s", name)
+		}
+	}
+	for name, fingerprint := range before.Fingerprints {
+		if changed := fingerprint != after.Fingerprints[name]; changed != slices.Contains(wantChanged, name) {
+			t.Errorf("%s: unexpected fingerprint change status %t", name, changed)
+		}
+	}
+}
+
 func TestCIFingerprintClosure(t *testing.T) {
 	t.Run("unordered transitive dependencies", func(t *testing.T) {
 		root, plan := fingerprintFixture(t)

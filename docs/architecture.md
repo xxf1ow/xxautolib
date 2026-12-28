@@ -20,9 +20,9 @@
 
 `autolib-importer` 负责包选择、精确依赖遍历、HTTPS 下载、安全解包、校验和缓存准备，不复制独立安装来源或执行路径修正。单文件 [autolib.cmake](../src/autolib.cmake) 检查活动C/C++工具链的[消费基线](agent-notes/implemented/architecture/2026-11-22-consumer-toolchain-baselines.md)，负责宿主importer引导、按需获取并检查Git快照、验证结果身份与闭包及加载target。adapter 使用已准备的依赖公共目标，不自行推断 sibling 版本目录、重新选择依赖或下载编译。
 
-`autolib-ci` 通过 builder 取得精确根及闭包，分别保留有效、资格过滤和配方失败的根。每项按生产依赖顺序恢复或构建，本平台按消费闭包验证后打包。通常逐项入库，验收归档迁移先暂存并验证最终归档，再写入共享缓存。两个 Eigen 版本使用独立消费者。某项失败只阻断其生产依赖者，无关项继续。全部处理完毕与全部成功分别记录。配方字段由[模块配方](subsystems/module-recipes.md#身份与依赖)定义。
+`autolib-ci` 通过 builder 取得精确根及闭包，分别保留有效、资格过滤和配方失败的根。每项按生产依赖顺序恢复或构建，本平台按消费闭包验证后逐项打包入库。两个 Eigen 版本使用独立消费者。某项失败只阻断其生产依赖者，无关项继续。全部处理完毕与全部成功分别记录。配方字段由[模块配方](subsystems/module-recipes.md#身份与依赖)定义。
 
-跨运行成品归档保存在当前源码仓库的固定 Release `autolib-cache`，完整记录保存在现有 Gitee 仓库的独立同名分支，绑定身份、来源、输入及依赖指纹、验证和最终字节。Gitee 是缓存读写的必要依赖，分支身份与并发规则见[存储设计](agent-notes/implemented/architecture/2026-11-10-gitee-build-cache-records.md)。源码决定身份与有效性；相关输入变化使缓存沿依赖链失效，单独修改 latest 不重建库。命中项恢复到新安装根并消费，不重新打包或改写来源；通用包由唯一 publisher 写入。Artifacts 保存诊断，验收归档迁移同时保存固定输入和待入库归档。运行级互斥保护缓存，平台并发写不同身份，共享准备负责初始化和容量预检。缓存约束由[Release 成品缓存设计](agent-notes/implemented/architecture/2026-11-09-release-cache-and-independent-gitee-sync.md)拥有。
+跨运行成品归档保存在当前源码仓库的固定 Release `autolib-cache`，完整记录保存在现有 Gitee 仓库的独立同名分支，绑定身份、来源、输入及依赖指纹、验证和最终字节。Gitee 是缓存读写的必要依赖，分支身份与并发规则见[存储设计](agent-notes/implemented/architecture/2026-11-10-gitee-build-cache-records.md)。源码决定身份与有效性；相关输入变化使缓存沿依赖链失效，单独修改 latest 不重建库。命中项恢复到新安装根并消费，不重新打包或改写来源；通用包由唯一 publisher 写入。Artifacts 保存计划、结果和诊断。运行级互斥保护缓存，平台并发写不同身份，共享准备负责初始化和容量预检。缓存约束由[Release 成品缓存设计](agent-notes/implemented/architecture/2026-11-09-release-cache-and-independent-gitee-sync.md)拥有。
 
 ## 构建与交付
 

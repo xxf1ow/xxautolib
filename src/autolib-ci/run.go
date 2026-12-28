@@ -22,25 +22,21 @@ func runCILayer(ctx context.Context, o ciRunOptions) error {
 }
 
 func ciItemReady(status string) bool {
-	return status == "stored" || status == "promoted" || status == "reused" || status == "local_ready"
-}
-
-func ciPackageReady(item ciSlotResult) bool {
-	return item.Verified && (ciItemReady(item.Status) || item.Status == "staged")
+	return status == "stored" || status == "reused" || status == "local_ready"
 }
 
 func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClient) (failure error) {
 	index := -1
-	if o.Layer != "prepare" && o.Layer != "verify" && o.Layer != "publish-accepted" {
+	if o.Layer != "prepare" && o.Layer != "verify" {
 		value, ok := strings.CutPrefix(o.Layer, "layer")
 		var err error
 		index, err = strconv.Atoi(value)
 		if !ok || err != nil || index < 0 || strconv.Itoa(index) != value {
-			return errors.New("CI layer must be prepare, layer<N>, verify or publish-accepted")
+			return errors.New("CI layer must be prepare, layer<N> or verify")
 		}
 	}
 	for name, value := range map[string]string{"importer file": o.ImporterFile, "CMake command": o.CMakeCommand, "cache snapshot": o.CacheFile} {
-		if strings.TrimSpace(value) == "" && (o.Layer != "publish-accepted" || name == "cache snapshot") {
+		if strings.TrimSpace(value) == "" {
 			return fmt.Errorf("CI run %s is required", name)
 		}
 	}
@@ -69,10 +65,6 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 	if cache.Repository != o.Repository {
 		return errors.New("cache client repository differs from current source")
 	}
-	resultFile := filepath.Join(work, "results", o.Platform+".json")
-	if o.Layer == "publish-accepted" {
-		return publishAcceptedPackages(ctx, cache, plan, run, *platform, snapshot.Inputs, work, resultFile)
-	}
 	config, err := loadCIEnvironment(filepath.Join(source, ".github/ci-tools.json"))
 	if err != nil {
 		return err
@@ -84,6 +76,7 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 	if err := validateCIProductionIdentity(production, config); err != nil {
 		return err
 	}
+	resultFile := filepath.Join(work, "results", o.Platform+".json")
 	result := ciPlatformResult{Run: run, Platform: o.Platform, Packages: []ciSlotResult{}, Roots: []ciRootResult{}, FailedRoots: slices.Clone(platform.FailedRoots), SystemDependencies: ciDependencyState{}}
 	install := filepath.Join(work, "install")
 	if o.Layer != "prepare" {
@@ -96,7 +89,7 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 		seen := map[string]bool{}
 		for _, item := range result.Packages {
 			ref := item.Slot.Name + "@" + item.Slot.Version
-			if seen[ref] || (!ciPackageReady(item) && item.Status != "failed" && item.Status != "dependency_failed") {
+			if seen[ref] || (!ciItemReady(item.Status) && item.Status != "failed" && item.Status != "dependency_failed") {
 				return errors.New("invalid package terminal result")
 			}
 			seen[ref] = true
@@ -197,22 +190,6 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 	for _, module := range platform.Description.Modules {
 		modules[moduleIdentity(module)] = module
 	}
-	var acceptedInstall []string
-	if o.AcceptedInstall != "" {
-		acceptedInstall = strings.Split(o.AcceptedInstall, ",")
-		if err := validateCIConsumerModules(acceptedInstall); err != nil {
-			return fmt.Errorf("accepted installation: %w", err)
-		}
-		for _, ref := range acceptedInstall {
-			module, ok := modules[ref]
-			if !ok {
-				return fmt.Errorf("accepted installation contains an unselected package %s", ref)
-			}
-			if module.PackagePlatform == "any-any" && plan.Publishers[ref] != o.Platform {
-				return fmt.Errorf("accepted installation requires the selected publisher for %s", ref)
-			}
-		}
-	}
 	find := func(ref string) *ciSlotResult {
 		for i := range result.Packages {
 			item := &result.Packages[i]
@@ -243,7 +220,7 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 				failures = append(failures, fmt.Errorf("unprocessed package %s", ref))
 				continue
 			}
-			if !ciPackageReady(*item) {
+			if !ciItemReady(item.Status) || !item.Verified {
 				failures = append(failures, fmt.Errorf("%s: %s: %s", ref, item.Status, item.Error))
 			}
 		}
@@ -254,7 +231,7 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 			item := find(root)
 			r := ciRootResult{Root: root}
 			if item != nil {
-				r.Verified = ciPackageReady(*item)
+				r.Verified = ciItemReady(item.Status) && item.Verified
 				r.EvidenceDirectory = item.EvidenceDirectory
 			}
 			result.Roots = append(result.Roots, r)
@@ -280,7 +257,7 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 		item := ciSlotResult{Slot: ciModuleSlot(module, o.Platform), DependencyChain: []string{}}
 		for _, dep := range module.productionDependencies() {
 			ready := find(dep)
-			if ready == nil || !ciPackageReady(*ready) {
+			if ready == nil || !ciItemReady(ready.Status) || !ready.Verified {
 				item.Status = "dependency_failed"
 				item.Error = "dependency " + dep + " is unavailable"
 				item.DependencyChain = []string{ref, dep}
@@ -317,8 +294,7 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 				}
 				var record ciCacheRecord
 				hit := false
-				accepted := slices.Contains(acceptedInstall, ref)
-				if candidate, ok := snapshot.Records[key.archiveName()]; !accepted && ok && validateCICacheRecord(candidate, o.Repository, key, fingerprint, deps, snapshot.Assets) == nil {
+				if candidate, ok := snapshot.Records[key.archiveName()]; ok && validateCICacheRecord(candidate, o.Repository, key, fingerprint, deps, snapshot.Assets) == nil {
 					asset, err := cache.Download(ctx, candidate, filepath.Join(work, "downloads"))
 					if err != nil {
 						return err
@@ -337,14 +313,14 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 					buildOptions := o
 					buildOptions.Environment = environment
 					for _, dependency := range closure {
-						if ready := find(dependency); slices.Contains(acceptedInstall, dependency) || ready != nil && ready.Status == "reused" && ready.Verified {
+						if ready := find(dependency); ready != nil && ready.Status == "reused" && ready.Verified {
 							buildOptions.RestoredPackages = append(buildOptions.RestoredPackages, dependency)
 						}
 					}
 					if err := buildCIModule(ctx, buildOptions, production, module, install, logs); err != nil {
 						return err
 					}
-					item.Built = !accepted
+					item.Built = true
 				}
 				consumerClosure, err := ciDependencyClosure(ref, modules, func(module describedModule) []string { return module.Depends })
 				if err != nil {
@@ -373,11 +349,6 @@ func runCILayerWithCache(ctx context.Context, o ciRunOptions, cache *ciCacheClie
 				asset, err := packageCIItem(ctx, o, run, platform, plan.Publishers, record)
 				if err != nil {
 					return err
-				}
-				if accepted {
-					item.Status = "staged"
-					item.Record = &asset.Record
-					return nil
 				}
 				record, err = cache.Put(ctx, asset)
 				if err != nil {
@@ -571,7 +542,6 @@ func runCIRun(args []string, stdout, stderr io.Writer) int {
 		flags.StringVar(item.value, item.key, "", item.key)
 	}
 	flags.IntVar(&o.Budget, "budget", 0, "Native Make worker budget")
-	flags.StringVar(&o.AcceptedInstall, "accepted-install", "", "Comma-separated exact packages already installed for validation and staging before publish-accepted")
 	if err := flags.Parse(args); err != nil {
 		return 1
 	}
