@@ -19,6 +19,7 @@ DRAIN = c.CFUNCTYPE(None, c.c_void_p)
 STREAM = b"rtc://__defaultVhost__/live/verify"
 DTLS_1_2 = 0xFEFD
 create_ssl_context = RTCCertificate._create_ssl_context
+timed_out_callbacks = []
 
 
 def dtls_1_2(certificate, srtp_profiles):
@@ -83,8 +84,9 @@ def signal_server(sdk, seen):
                 push(None, None, answer, frame, offer, STREAM)
             else:
                 play(None, None, answer, b"play", offer, STREAM)
-            # Negotiation may be asynchronous. Keep the callback alive until it fires or the test process exits.
             if not complete.wait(12):
+                # The SDK may still invoke these callbacks after the HTTP request ends.
+                timed_out_callbacks.append((answer, frame))
                 sys.stderr.write("SDK SDP negotiation timed out\n")
                 self.send_error(504)
                 return
