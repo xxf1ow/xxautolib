@@ -45,4 +45,7 @@ file = "client-and-listener-lifecycle.patch" # 播放器同线程释放，客户
 file = "stream-proxy-c-api.patch" # 用上游代理的重试逻辑提供拉流连接事件和外推入口。
 
 [[patches]]
+file = "synthetic-silence-track.patch" # 标记 MediaSink 在本进程补出的静音 AAC 轨及其克隆。
+
+[[patches]]
 file = "sdk-build-and-packaging.patch" # 校验 WebRTC 依赖、固定 SRTP 链接、按 RTPPROXY 裁剪 talk 并安装许可文件。

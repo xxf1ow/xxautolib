@@ -5,19 +5,23 @@ import http.server
 from pathlib import Path
 import sys
 import threading
+import time
 import urllib.request
 from urllib.parse import urlencode, urlsplit, parse_qs
 from unittest.mock import patch
 
-from aiortc import RTCCertificate, RTCConfiguration, RTCPeerConnection, RTCRtpSender, RTCSessionDescription, VideoStreamTrack
+from aiortc import AudioStreamTrack, RTCCertificate, RTCConfiguration, RTCPeerConnection, RTCRtpSender, RTCSessionDescription, VideoStreamTrack
 from aiortc.rtcdtlstransport import SRTP_AEAD_AES_128_GCM
+from aiortc.rtp import RtcpSrPacket
 from av import VideoFrame
 
 ANSWER = c.CFUNCTYPE(None, c.c_void_p, *([c.c_char_p] * 4))
 FRAME = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_void_p)
+AUDIO = c.CFUNCTYPE(None, c.c_void_p, c.c_void_p, c.c_void_p)
 DRAIN = c.CFUNCTYPE(None, c.c_void_p)
 STREAM = b"rtc://__defaultVhost__/live/verify"
 DTLS_1_2 = 0xFEFD
+SENDER_CLOCK_OFFSET_SECONDS = 20
 create_ssl_context = RTCCertificate._create_ssl_context
 timed_out_callbacks = []
 
@@ -53,18 +57,31 @@ class IncreasingLuma(VideoStreamTrack):
         return image
 
 
-def signal_server(sdk, seen):
-    push = bind(sdk, "mk_webrtc_get_push_answer_sdp_with_session", None,
-                c.c_void_p, c.c_void_p, ANSWER, FRAME, c.c_char_p, c.c_char_p)
+def signal_server(sdk, first_media, adjusted_media, sender_reports):
+    push = bind(sdk, "mk_webrtc_get_push_answer_sdp_with_session2", None,
+                c.c_void_p, c.c_void_p, ANSWER, FRAME, AUDIO, c.c_char_p, c.c_char_p)
     play = bind(sdk, "mk_webrtc_get_answer_sdp_with_session", None,
                 c.c_void_p, c.c_void_p, ANSWER, c.c_char_p, c.c_char_p, c.c_char_p)
     close = bind(sdk, "mk_webrtc_close_session", c.c_int, c.c_char_p, c.c_char_p)
+    get_pts = bind(sdk, "mk_frame_get_pts", c.c_uint64, c.c_void_p)
+
+    def observe(track, borrowed):
+        if not borrowed:
+            return
+        first_media[track].set()
+        if sender_reports.is_set():
+            offset = get_pts(borrowed) - time.time_ns() // 1_000_000
+            if abs(offset - SENDER_CLOCK_OFFSET_SECONDS * 1000) < 2000:
+                adjusted_media[track].set()
 
     @FRAME
     def frame(_, borrowed):
-        if borrowed:
-            seen.set()
+        observe("video", borrowed)
         return 0
+
+    @AUDIO
+    def audio(_, track, borrowed):
+        observe("audio", borrowed)
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
@@ -81,12 +98,12 @@ def signal_server(sdk, seen):
                 complete.set()
 
             if self.path == "/whip":
-                push(None, None, answer, frame, offer, STREAM)
+                push(None, None, answer, frame, audio, offer, STREAM)
             else:
                 play(None, None, answer, b"play", offer, STREAM)
             if not complete.wait(12):
                 # The SDK may still invoke these callbacks after the HTTP request ends.
-                timed_out_callbacks.append((answer, frame))
+                timed_out_callbacks.append((answer, frame, audio))
                 sys.stderr.write("SDK SDP negotiation timed out\n")
                 self.send_error(504)
                 return
@@ -134,15 +151,35 @@ async def session(peer, transceiver, origin, endpoint):
     return origin + location
 
 
-async def verify(origin, received):
+def offset_sender_reports(sender, enabled):
+    send = sender._send_rtcp
+
+    async def send_reports(packets):
+        if enabled.is_set():
+            for packet in packets:
+                if isinstance(packet, RtcpSrPacket):
+                    packet.sender_info.ntp_timestamp += SENDER_CLOCK_OFFSET_SECONDS << 32
+        else:
+            packets = [packet for packet in packets if not isinstance(packet, RtcpSrPacket)]
+        if packets:
+            await send(packets)
+
+    sender._send_rtcp = send_reports
+
+
+async def verify(origin, first_media, adjusted_media, sender_reports):
     config = RTCConfiguration(iceServers=[])
     publisher, viewer = RTCPeerConnection(config), RTCPeerConnection(config)
     video = IncreasingLuma()
     locations = []
     try:
         push = publisher.addTransceiver(video, direction="sendonly")
+        audio = publisher.addTransceiver(AudioStreamTrack(), direction="sendonly")
+        for transceiver in (push, audio):
+            offset_sender_reports(transceiver.sender, sender_reports)
         locations.append(await session(publisher, push, origin, "/whip"))
-        assert await asyncio.to_thread(received.wait, 10), "WHIP never delivered a frame to the SDK"
+        for track, ready in first_media.items():
+            assert await asyncio.to_thread(ready.wait, 10), f"WHIP {track} waited for a Sender Report"
         play = viewer.addTransceiver("video", direction="recvonly")
         locations.append(await session(viewer, play, origin, "/whep"))
 
@@ -157,6 +194,13 @@ async def verify(origin, received):
         profiles = [gcm_profile(track.sender.transport) for track in (push, play)]
         assert profiles == [b"SRTP_AEAD_AES_128_GCM"] * 2, profiles
         print("WHIP/WHEP: SRTP_AEAD_AES_128_GCM on both legs, 20 consecutive decoded H.264 frames", flush=True)
+
+        # A distinct sender clock makes the change in callback timestamps observable.
+        sender_reports.set()
+        adjusted = await asyncio.gather(*(asyncio.to_thread(ready.wait, 5) for ready in adjusted_media.values()))
+        missing = [track for track, ready in zip(adjusted_media, adjusted) if not ready]
+        assert not missing, f"WHIP callback timestamps ignored Sender Reports: {', '.join(missing)}"
+        print("WHIP: audio and video arrive before Sender Reports and adopt the sender clock afterwards", flush=True)
     finally:
         # Close WHEP before WHIP so the upstream source remains alive until playback stops.
         for address in reversed(locations):
@@ -187,15 +231,18 @@ def main():
     for key in (b"rtc.port", b"rtc.tcpPort"):
         option(defaults, key, port)
 
-    seen = threading.Event()
-    with signal_server(sdk, seen) as server:
+    first_media = {track: threading.Event() for track in ("video", "audio")}
+    adjusted_media = {track: threading.Event() for track in first_media}
+    sender_reports = threading.Event()
+    with signal_server(sdk, first_media, adjusted_media, sender_reports) as server:
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
         try:
             # Keep ICE on loopback and use the SDK's DTLS 1.2 interoperability baseline.
             with patch("aioice.ice.get_host_addresses", return_value=["127.0.0.1"]), \
                  patch.object(RTCCertificate, "_create_ssl_context", dtls_1_2):
-                asyncio.run(asyncio.wait_for(verify(f"http://127.0.0.1:{server.server_port}", seen), 55))
+                origin = f"http://127.0.0.1:{server.server_port}"
+                asyncio.run(asyncio.wait_for(verify(origin, first_media, adjusted_media, sender_reports), 55))
         finally:
             server.shutdown()
             thread.join()
